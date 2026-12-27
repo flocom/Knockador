@@ -6,9 +6,8 @@
 
 <p align="center">
 <a href="https://github.com/flocom/Knockador/actions/workflows/ci.yml"><img src="https://github.com/flocom/Knockador/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-<a href="https://github.com/flocom/Knockador/releases/latest"><img src="https://img.shields.io/github/v/release/flocom/Knockador" alt="Latest release"></a>
-<img src="https://img.shields.io/badge/Docker-linux%2Farm64-2496ED" alt="Docker image for linux/arm64">
-<img src="https://img.shields.io/badge/API%20key-none-1d4a3e" alt="No API key required">
+<img src="docs/badge-docker.svg" alt="Docker image for linux/arm64">
+<img src="docs/badge-api-key.svg" alt="No API key required">
 </p>
 
 <p align="center">English · <a href="README.fr.md">Français</a></p>
