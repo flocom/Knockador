@@ -66,7 +66,8 @@ input[type=range] { width: 100%; height: 32px; margin: 0; accent-color: var(--do
 .history .delete:hover { color: var(--bad); }
 .history .none { padding: 8px; color: var(--soft); font-size: 14px; }
 .history .none:hover { background: none; }
-.side footer { font-size: 12px; color: var(--soft); }
+.side footer { font-size: 12px; color: var(--soft); display: grid; gap: 8px; }
+select.lang { width: auto; justify-self: start; min-height: 34px; padding: 4px 8px; font-size: 13px; }
 
 .stage { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .stage.split { grid-template-rows: minmax(180px, 38%) minmax(0, 1fr); }

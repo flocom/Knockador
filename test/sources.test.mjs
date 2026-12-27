@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { notes } from '../public/i18n.js';
 import { distance } from '../src/geo.mjs';
 import { NONE } from '../src/contact.mjs';
 import { openDb } from '../src/db.mjs';
@@ -121,7 +122,8 @@ test('recherche : une source en panne laisse les autres, toutes en panne gardent
   const { id } = s.create(place('FR'));
   await until(() => s.idle);
   assert.equal(s.get(id).status, 'fini');
-  assert.match(s.get(id).message, /^Sans réponse de OpenStreetMap ni de Overture Maps/);
+  assert.match(notes('fr', s.get(id).message), /^Sans réponse : OpenStreetMap, Overture Maps\. /);
+  assert.match(notes('en', s.get(id).message), /^No response from: OpenStreetMap, Overture Maps\. /);
   s.registry = down;
   s.again(id);
   await until(() => s.idle);

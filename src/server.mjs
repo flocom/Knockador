@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { SECTIONS, filter } from '../public/filters.js';
+import { pick, tr } from '../public/i18n.js';
+import { activityIn } from './activity.mjs';
 import { fail } from './auth.mjs';
 import { toCsv } from './csv.mjs';
 
@@ -32,9 +34,9 @@ export function createServer({ auth, searches, places, version, log = console })
     },
     'GET lieux': async (c) => {
       const q = (c.query.get('q') ?? '').trim().slice(0, 200);
-      return q.length < 2 ? [] : outside(places.find(q));
+      return q.length < 2 ? [] : outside(places.find(q, c.lang));
     },
-    'GET lieu': (c) => outside(places.at(number(c.query.get('lat'), -90, 90), number(c.query.get('lon'), -180, 180))),
+    'GET lieu': (c) => outside(places.at(number(c.query.get('lat'), -90, 90), number(c.query.get('lon'), -180, 180), c.lang)),
     'GET recherches': () => searches.list(),
     'POST recherches': async (c) => {
       const b = c.body;
@@ -46,7 +48,7 @@ export function createServer({ auth, searches, places, version, log = console })
       let label = String(b.label ?? '').trim().slice(0, 200);
       let country = String(b.country ?? '').toUpperCase();
       if (!/^[A-Z]{2}$/.test(country) || !label) {
-        const p = await outside(places.at(lat, lon));
+        const p = await outside(places.at(lat, lon, c.lang));
         label ||= p?.label ?? `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
         country = p?.country ?? '';
       }
@@ -55,16 +57,17 @@ export function createServer({ auth, searches, places, version, log = console })
     'GET recherches/:id': (c) => c.search,
     'DELETE recherches/:id': (c) => (searches.remove(c.search.id), { ok: true }),
     'POST recherches/:id/relancer': (c) => searches.again(c.search.id),
-    'GET recherches/:id/entreprises': (c) => searches.companies(c.search.id),
+    'GET recherches/:id/entreprises': (c) => companies(c),
     'GET recherches/:id/export.csv': (c) => {
       const g = (k) => c.query.get(k) ?? '';
-      const list = filter(searches.companies(c.search.id), { q: g('q'), section: g('section'), contact: g('contact'), nosite: g('nosite'), staff: g('staff'), optout: g('optout') });
+      const list = filter(companies(c), { q: g('q'), section: g('section'), contact: g('contact'), nosite: g('nosite'), staff: g('staff'), optout: g('optout') });
       const slug = c.search.label.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50).toLowerCase() || 'liste';
       c.res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      c.res.setHeader('Content-Disposition', `attachment; filename="entreprises-${slug}.csv"`);
-      return Buffer.from(toCsv(list));
+      c.res.setHeader('Content-Disposition', `attachment; filename="${c.lang === 'fr' ? 'entreprises' : 'businesses'}-${slug}.csv"`);
+      return Buffer.from(toCsv(list, c.lang));
     },
   };
+  const companies = (c) => searches.companies(c.search.id).map((x) => ({ ...x, activity: activityIn(c.lang, x) }));
   const open = new Set(['GET etat', 'POST installation', 'POST connexion']);
 
   function enter(c, token) {
@@ -79,7 +82,7 @@ export function createServer({ auth, searches, places, version, log = console })
     if (!Object.hasOwn(routes, name)) throw fail(404, 'Adresse inconnue.');
     if (req.method !== 'GET') sameSite(req);
     if (!open.has(name) && !auth.check(req)) throw fail(401, 'Connectez-vous.');
-    const c = { req, res, query: url.searchParams, client: client(req) };
+    const c = { req, res, query: url.searchParams, client: client(req), lang: language(req, url) };
     if (id) {
       c.search = /^\d{1,15}$/.test(id) && searches.get(Number(id));
       if (!c.search) throw fail(404, 'Cette recherche n’existe plus.');
@@ -111,7 +114,7 @@ export function createServer({ auth, searches, places, version, log = console })
       if (!e.status) log.error(e);
       if (res.headersSent) return res.destroy();
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.writeHead(e.status ?? 500).end(JSON.stringify({ error: e.status ? e.message : 'Erreur interne. Consultez les journaux.' }));
+      res.writeHead(e.status ?? 500).end(JSON.stringify({ error: tr(language(req), e.status ? e.message : 'Erreur interne. Consultez les journaux.', e.values) }));
     }
   });
 }
@@ -136,6 +139,9 @@ function load(root) {
   }
   return out;
 }
+
+// Langue demandée par l'écran, sinon celle du navigateur.
+const language = (req, url) => pick([url?.searchParams.get('lang'), req.headers['x-lang'], ...String(req.headers['accept-language'] ?? '').split(',')].filter(Boolean).map((l) => l.trim()));
 
 // Le port n'est ouvert que sur le serveur : la dernière adresse est posée par le proxy.
 const client = (req) => String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() || req.socket.remoteAddress;
@@ -164,4 +170,4 @@ function number(v, min, max) {
   return n;
 }
 
-const outside = (p) => p.catch((e) => { throw fail(502, `La recherche de lieux ne répond pas (${e.message}).`); });
+const outside = (p) => p.catch((e) => { throw Object.assign(fail(502, 'La recherche de lieux ne répond pas ({e}).'), { values: { e: e.message } }); });

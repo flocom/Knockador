@@ -9,12 +9,12 @@ export class Places {
     this.turn = pace(200);
   }
 
-  find(q) {
-    return this.#get(`/api/?${new URLSearchParams({ q, limit: '6', lang: 'fr' })}`);
+  find(q, lang = 'fr') {
+    return this.#get(`/api/?${new URLSearchParams({ q, limit: '6', lang })}`);
   }
 
-  async at(lat, lon) {
-    return (await this.#get(`/reverse?${new URLSearchParams({ lat: lat.toFixed(6), lon: lon.toFixed(6), lang: 'fr' })}`))[0] ?? null;
+  async at(lat, lon, lang = 'fr') {
+    return (await this.#get(`/reverse?${new URLSearchParams({ lat: lat.toFixed(6), lon: lon.toFixed(6), lang })}`))[0] ?? null;
   }
 
   async #get(path) {

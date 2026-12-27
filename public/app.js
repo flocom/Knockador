@@ -1,11 +1,22 @@
 import { SECTIONS, filter, reachable, showPhone } from './filters.js';
+import { notes, pick, tr } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const RADII = [100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10_000, 15_000, 20_000, 30_000, 40_000, 50_000];
 const PAGE = 100;
-const nf = new Intl.NumberFormat('fr-FR');
+// Langue choisie ici, sinon celle du navigateur.
+const saved = (() => {
+  try {
+    return localStorage.getItem('lang');
+  } catch {
+    return '';
+  }
+})();
+const LANG = pick([...(saved ? [saved] : []), ...navigator.languages]);
+const t = (key, values) => tr(LANG, key, values);
+const nf = new Intl.NumberFormat(LANG === 'fr' ? 'fr-FR' : 'en-GB');
 const km = (m) => (m < 1000 ? `${nf.format(m)} m` : `${nf.format(Math.round(m / 100) / 10)} km`);
-const plural = (n) => `${nf.format(n)} entreprise${n > 1 ? 's' : ''}`;
+const plural = (n) => t((LANG === 'fr' ? n > 1 : n !== 1) ? '{n} entreprises' : '{n} entreprise', { n });
 
 function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
@@ -13,25 +24,49 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
+/** Traduit les textes fixes de la page, écrits en français dans index.html. */
+function localize() {
+  document.documentElement.lang = LANG;
+  for (const s of document.querySelectorAll('.lang')) {
+    s.value = LANG;
+    s.onchange = () => {
+      try {
+        localStorage.setItem('lang', s.value);
+      } catch {}
+      location.reload();
+    };
+  }
+  if (LANG === 'fr') return;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    const key = n.data.trim();
+    if (key && !n.parentElement.closest('.lang')) n.data = n.data.replace(key, t(key));
+  }
+  for (const a of ['placeholder', 'title', 'aria-label']) for (const e of document.querySelectorAll(`[${a}]`)) e.setAttribute(a, t(e.getAttribute(a)));
+}
+
 // Adresses relatives : tout marche aussi derrière un sous-dossier.
 async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
-    res = await fetch(`api/${path}`, { method, ...(method === 'POST' && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }) });
+    res = await fetch(`api/${path}`, {
+      method, headers: { 'X-Lang': LANG, ...(method === 'POST' && { 'Content-Type': 'application/json' }) }, ...(method === 'POST' && { body: JSON.stringify(body ?? {}) }),
+    });
   } catch {
-    throw new Error('Knockador ne répond pas. Vérifiez votre connexion.');
+    throw new Error(t('Knockador ne répond pas. Vérifiez votre connexion.'));
   }
   const data = await res.json().catch(() => ({}));
   if (res.ok) return data;
   if (res.status === 401 && !$('app').hidden) location.reload();
-  throw Object.assign(new Error(data.error || `Erreur ${res.status}`), { status: res.status });
+  throw Object.assign(new Error(data.error || t('Erreur {n}', { n: res.status })), { status: res.status });
 }
 
 // ---- Connexion ----
 
 async function start() {
   const state = await api('etat');
-  $('version').textContent = `Version ${state.version} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, © OpenStreetMap, Overture Maps`;
+  $('version').textContent = t('Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, © OpenStreetMap, Overture Maps', { v: state.version });
   $('door').hidden = state.connected;
   $('app').hidden = !state.connected;
   if (state.connected) return openApp();
@@ -41,10 +76,10 @@ async function start() {
   form.code.required = first;
   form.password.autocomplete = first ? 'new-password' : 'current-password';
   form.password.minLength = first ? 10 : 0;
-  $('door-text').textContent = first
+  $('door-text').textContent = t(first
     ? 'Premier lancement : saisissez le code affiché dans les journaux du conteneur, puis choisissez un mot de passe de 10 caractères ou plus.'
-    : 'Saisissez votre mot de passe.';
-  form.querySelector('button').textContent = first ? 'Créer l’accès' : 'Se connecter';
+    : 'Saisissez votre mot de passe.');
+  form.querySelector('button').textContent = t(first ? 'Créer l’accès' : 'Se connecter');
   form.onsubmit = async (e) => {
     e.preventDefault();
     const button = form.querySelector('button');
@@ -70,7 +105,7 @@ const markers = new Map();
 
 function openMap() {
   map = L.map('map', { zoomControl: false }).setView([46.7, 2.5], 6);
-  L.control.zoom({ position: 'topright', zoomInTitle: 'Agrandir', zoomOutTitle: 'Réduire' }).addTo(map);
+  L.control.zoom({ position: 'topright', zoomInTitle: t('Agrandir'), zoomOutTitle: t('Réduire') }).addTo(map);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   canvas = L.canvas({ padding: 0.3 });
   dots = L.layerGroup().addTo(map);
@@ -141,11 +176,11 @@ function openForm() {
 
   for (const [k, name] of Object.entries(SECTIONS)) {
     if (k === 'T' || k === 'U') continue;
-    $('sections').append(el('label', {}, el('input', { type: 'checkbox', value: k }), name));
+    $('sections').append(el('label', {}, el('input', { type: 'checkbox', value: k }), t(name)));
   }
   $('sections').onchange = () => {
     const n = chosen().length;
-    $('sections-text').textContent = n ? `${n} choisie${n > 1 ? 's' : ''}` : 'toutes';
+    $('sections-text').textContent = n ? t(n > 1 ? '{n} choisies' : '{n} choisie', { n }) : t('toutes');
   };
 
   $('place').oninput = () => {
@@ -168,19 +203,19 @@ function openForm() {
   $('place').onblur = () => setTimeout(() => show([]), 150);
 
   $('locate').onclick = () => {
-    if (!navigator.geolocation) return ($('search-error').textContent = 'Votre navigateur ne donne pas votre position.');
+    if (!navigator.geolocation) return ($('search-error').textContent = t('Votre navigateur ne donne pas votre position.'));
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         setPlace({ lat: coords.latitude, lon: coords.longitude, label: '', country: '' }, true);
         const here = place;
-        $('place').value = 'Ma position';
+        $('place').value = t('Ma position');
         const found = await api(`lieu?lat=${here.lat}&lon=${here.lon}`).catch(() => null);
         if (place === here && found) {
           Object.assign(place, { label: found.label, country: found.country });
           $('place').value = found.label;
         }
       },
-      () => ($('search-error').textContent = 'Position refusée ou introuvable. Saisissez une adresse.'),
+      () => ($('search-error').textContent = t('Position refusée ou introuvable. Saisissez une adresse.')),
       { timeout: 10_000 },
     );
   };
@@ -193,10 +228,10 @@ function openForm() {
     try {
       if (!place && $('place').value.trim()) {
         const [best] = await suggest($('place').value, false);
-        if (!best) throw new Error('Lieu introuvable. Précisez la ville ou le pays.');
+        if (!best) throw new Error(t('Lieu introuvable. Précisez la ville ou le pays.'));
         choose(best);
       }
-      if (!place) throw new Error('Indiquez un lieu ou cliquez sur la carte.');
+      if (!place) throw new Error(t('Indiquez un lieu ou cliquez sur la carte.'));
       const s = await api('recherches', { method: 'POST', body: { ...place, radius: radius(), sections: chosen() } });
       await refresh();
       await openSearch(s.id);
@@ -254,10 +289,10 @@ const listing = (s) => s.status === 'attente' || s.status === 'encours'; // la l
 const busy = (s) => listing(s) || s.status === 'contacts';
 
 function state(s) {
-  if (s.status === 'attente') return 'en attente';
-  if (s.status === 'encours') return s.found ? `${nf.format(s.found)} trouvées…` : 'recherche en cours…';
-  if (s.status === 'contacts') return `${plural(s.total)}, contacts en cours…`;
-  if (s.status === 'erreur') return 'échec';
+  if (s.status === 'attente') return t('en attente');
+  if (s.status === 'encours') return s.found ? t('{n} trouvées…', { n: s.found }) : t('recherche en cours…');
+  if (s.status === 'contacts') return t('{list}, contacts en cours…', { list: plural(s.total) });
+  if (s.status === 'erreur') return t('échec');
   return plural(s.total);
 }
 
@@ -286,13 +321,13 @@ function drawHistory() {
       ? searches.map((s) =>
           el('li', { className: s.id === current?.id ? 'on' : '' },
             el('button', { className: 'open', type: 'button', title: s.label, onclick: () => openSearch(s.id) }, el('b', { textContent: s.label }), el('small', { textContent: `${km(s.radius)} · ${state(s)}` })),
-            el('button', { className: 'delete', type: 'button', textContent: '×', title: 'Supprimer', ariaLabel: `Supprimer la recherche ${s.label}`, onclick: () => remove(s) })))
-      : [el('li', { className: 'none', textContent: 'Aucune recherche pour l’instant.' })]),
+            el('button', { className: 'delete', type: 'button', textContent: '×', title: t('Supprimer'), ariaLabel: t('Supprimer la recherche {name}', { name: s.label }), onclick: () => remove(s) })))
+      : [el('li', { className: 'none', textContent: t('Aucune recherche pour l’instant.') })]),
   );
 }
 
 async function remove(s) {
-  if (!confirm(`Supprimer la recherche « ${s.label} » et sa liste ?`)) return;
+  if (!confirm(t('Supprimer la recherche « {name} » et sa liste ?', { name: s.label }))) return;
   await api(`recherches/${s.id}`, { method: 'DELETE' }).catch((e) => alert(e.message));
   if (current?.id === s.id) closeSearch();
   await refresh();
@@ -333,8 +368,8 @@ async function loadList(keepView = false) {
   for (const c of all) counts[c.section] = (counts[c.section] ?? 0) + 1;
   const keep = $('f-section').value;
   $('f-section').replaceChildren(
-    el('option', { value: '', textContent: 'Toutes les activités' }),
-    ...Object.keys(SECTIONS).filter((k) => counts[k]).map((k) => el('option', { value: k, textContent: `${SECTIONS[k]} (${nf.format(counts[k])})` })),
+    el('option', { value: '', textContent: t('Toutes les activités') }),
+    ...Object.keys(SECTIONS).filter((k) => counts[k]).map((k) => el('option', { value: k, textContent: `${t(SECTIONS[k])} (${nf.format(counts[k])})` })),
   );
   $('f-section').value = counts[keep] ? keep : '';
   apply(keepView);
@@ -358,21 +393,28 @@ function apply(keepView = false) {
 }
 
 function drawHead() {
-  $('title').textContent = `${current.label}, ${km(current.radius)} autour`;
+  $('title').textContent = t('{place}, {radius} autour', { place: current.label, radius: km(current.radius) });
   const refused = all.filter((c) => c.optout).length;
   const wait = listing(current);
-  $('count').textContent = wait
-    ? `${current.status === 'attente' ? 'En attente de la recherche précédente' : 'Recherche en cours'}${current.found ? ` : ${nf.format(current.found)} trouvées` : ''}${current.ratio ? ` (${Math.round(current.ratio * 100)} %)` : ''}…`
-    : `${shown.length === all.length ? plural(all.length) : `${nf.format(shown.length)} sur ${plural(all.length)}`}${refused && !$('f-optout').checked ? `. ${nf.format(refused)} masquées car elles refusent la prospection.` : ''}`;
-  const n = (test) => nf.format(shown.filter(test).length);
-  $('reach').textContent = wait || !shown.length ? '' : `${n(reachable)} joignables : ${n((c) => c.phones.length)} avec téléphone, ${n((c) => c.emails.length)} avec e-mail. ${n((c) => !c.website)} sans site web.`;
+  let count = `${shown.length === all.length ? plural(all.length) : t('{n} sur {list}', { n: shown.length, list: plural(all.length) })}`;
+  if (refused && !$('f-optout').checked) count += `. ${t('{n} masquées car elles refusent la prospection.', { n: refused })}`;
+  if (wait) {
+    const { found: n, ratio } = current;
+    count = current.status === 'attente' ? t('En attente de la recherche précédente…') : !n ? t('Recherche en cours…')
+      : t(ratio ? 'Recherche en cours : {n} trouvées ({p} %)…' : 'Recherche en cours : {n} trouvées…', { n, p: Math.round(ratio * 100) });
+  }
+  $('count').textContent = count;
+  const n = (test) => shown.filter(test).length;
+  $('reach').textContent = wait || !shown.length ? '' : t('{r} joignables : {p} avec téléphone, {e} avec e-mail. {s} sans site web.', { r: n(reachable), p: n((c) => c.phones.length), e: n((c) => c.emails.length), s: n((c) => !c.website) });
   const visiting = current.status === 'contacts';
   $('progress').hidden = !visiting && !(wait && current.ratio);
   $('progress').firstElementChild.style.width = `${Math.round(current.ratio * 100)}%`;
-  $('note').textContent = wait ? '' : visiting ? `Lecture des sites pour trouver d’autres contacts${current.sites ? ` : ${nf.format(current.found)} sur ${nf.format(current.sites)}` : ''}. Vous pouvez déjà utiliser la liste.` : current.message;
+  $('note').textContent = wait ? '' : !visiting ? notes(LANG, current.message) : current.sites
+    ? t('Lecture des sites pour trouver d’autres contacts : {n} sur {all}. Vous pouvez déjà utiliser la liste.', { n: current.found, all: current.sites })
+    : t('Lecture des sites pour trouver d’autres contacts. Vous pouvez déjà utiliser la liste.');
   $('note').hidden = !$('note').textContent;
   $('again').disabled = busy(current);
-  const q = new URLSearchParams(Object.entries(filters()).filter(([, v]) => v));
+  const q = new URLSearchParams([...Object.entries(filters()).filter(([, v]) => v), ['lang', LANG]]);
   $('export').href = `api/recherches/${current.id}/export.csv?${q}`;
   $('export').hidden = !shown.length;
 }
@@ -380,29 +422,29 @@ function drawHead() {
 function drawRows() {
   $('rows').replaceChildren(...shown.slice(0, limit).map(row));
   $('more').hidden = shown.length <= limit;
-  $('more').textContent = `Afficher plus (${nf.format(shown.length - limit)} restantes)`;
+  $('more').textContent = t('Afficher plus ({n} restantes)', { n: shown.length - limit });
   $('empty').hidden = !!shown.length || listing(current);
-  $('empty').textContent = all.length ? 'Aucune entreprise ne correspond à ces filtres.' : 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.';
+  $('empty').textContent = t(all.length ? 'Aucune entreprise ne correspond à ces filtres.' : 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.');
 }
 
 function row(c) {
   const stop = (e) => e.stopPropagation();
   const out = { target: '_blank', rel: 'noopener noreferrer', onclick: stop };
   const town = [c.postcode, c.city].filter(Boolean).join(' ');
-  const links = [...c.links, ...(c.form ? [{ name: 'Page de contact', url: c.form }] : [])];
+  const links = [...c.links, ...(c.form ? [{ name: t('Page de contact'), url: c.form }] : [])];
   return el('tr', { id: `r-${c.key}`, className: c.key === selected ? 'on' : '', onclick: () => select(c.key, true) },
     el('td', {}, el('b', { textContent: c.name }), c.legal && c.legal !== c.name && el('small', { textContent: c.legal }),
-      c.aka && el('small', { textContent: c.unsure ? `À vérifier : « ${c.aka} » à la même adresse` : `Aussi connue comme « ${c.aka} »` }),
-      c.siret && el('small', { textContent: `SIRET ${c.siret}` }), c.optout && el('small', { className: 'flag', textContent: 'Refuse la prospection' })),
+      c.aka && el('small', { textContent: t(c.unsure ? 'À vérifier : « {name} » à la même adresse' : 'Aussi connue comme « {name} »', { name: c.aka }) }),
+      c.siret && el('small', { textContent: `SIRET ${c.siret}` }), c.optout && el('small', { className: 'flag', textContent: t('Refuse la prospection') })),
     el('td', { textContent: c.activity }),
     el('td', {}, c.address, town && el('small', { textContent: town })),
     el('td', {},
-      ...c.phones.map((p) => el('a', { href: `tel:${p}`, textContent: showPhone(p), onclick: stop })),
+      ...c.phones.map((p) => el('a', { href: `tel:${p}`, textContent: showPhone(p, LANG), onclick: stop })),
       ...c.emails.map((m) => el('a', { href: `mailto:${m}`, textContent: m, title: m, onclick: stop })),
       c.website && el('a', { ...out, href: c.website, title: c.website, textContent: c.website.replace(/^https?:\/\/(www\.)?|\/$/g, '') }),
-      c.oldSite && el('small', { className: 'flag', title: c.oldSite, textContent: 'Son site n’existe plus' }),
+      c.oldSite && el('small', { className: 'flag', title: c.oldSite, textContent: t('Son site n’existe plus') }),
       links.length > 0 && el('span', { className: 'links' }, ...links.map((l) => el('a', { ...out, href: l.url, textContent: l.name })))),
-    el('td', { textContent: c.headcount }),
+    el('td', { textContent: t(c.headcount) }),
     el('td', { className: 'num', textContent: km(c.distance) }));
 }
 
@@ -449,6 +491,7 @@ async function openApp() {
   await refresh();
 }
 
+localize();
 start().catch((e) => {
   $('door').hidden = false;
   $('door-text').textContent = e.message;

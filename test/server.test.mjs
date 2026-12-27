@@ -22,7 +22,7 @@ async function app(t) {
   const base = `http://127.0.0.1:${s.address().port}`;
   let cookie = '';
   const call = async (method, path, body, headers = {}) => {
-    const res = await fetch(base + path, { method, headers: { cookie, ...(body && { 'content-type': 'application/json' }), ...headers }, body: body && JSON.stringify(body) });
+    const res = await fetch(base + path, { method, headers: { cookie, 'x-lang': 'fr', ...(body && { 'content-type': 'application/json' }), ...headers }, body: body && JSON.stringify(body) });
     if (res.headers.get('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
     return res;
   };
@@ -55,6 +55,20 @@ test('parcours complet : installation, recherche, filtre, export, suppression', 
   assert.equal((await call('GET', `/api/recherches/${s.id}`)).status, 404);
   await call('POST', '/api/deconnexion', {});
   assert.equal((await call('GET', '/api/recherches')).status, 401);
+});
+
+test('langue : écran, erreurs et export suivent la demande', async (t) => {
+  const { call, auth, searches } = await app(t);
+  const say = async (headers) => (await (await call('GET', '/api/recherches', undefined, headers)).json()).error;
+  assert.equal(await say({ 'x-lang': 'en' }), 'Please sign in.');
+  assert.equal(await say({ 'x-lang': '', 'accept-language': 'fr-FR,fr;q=0.9' }), 'Connectez-vous.');
+  assert.equal(await say({ 'x-lang': '', 'accept-language': 'de' }), 'Please sign in.');
+  await call('POST', '/api/installation', { code: auth.code(), password: PASS });
+  const s = await (await call('POST', '/api/recherches', { lat: 1, lon: 1, radius: 500 })).json();
+  await until(() => searches.idle);
+  const res = await call('GET', `/api/recherches/${s.id}/export.csv?lang=en`);
+  assert.match(res.headers.get('content-disposition'), /businesses-trouve\.csv/);
+  assert.match(await res.text(), /^\uFEFF?Name,Legal name/);
 });
 
 test('connexion : essais limités, et par visiteur', async (t) => {

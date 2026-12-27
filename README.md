@@ -19,7 +19,7 @@ uses open data, needs no API key and runs in a single Docker container on your o
 
 ![Knockador screenshot: map and list of businesses around Montréal, with phone, email and website filters](docs/screenshot.jpg)
 
-<p align="center"><em>Sample data: the businesses shown are invented. The interface is in French.</em></p>
+<p align="center"><em>Sample data: the businesses shown are invented. The interface is available in English and French.</em></p>
 
 - [What it is for](#what-it-is-for)
 - [Features](#features)
@@ -70,8 +70,7 @@ flowchart LR
    company number, name, phone number or street address.
 2. **It fills in missing contacts** by reading the company's own website: home page, contact page and legal notice. You can
    already use the list while this runs.
-3. **It flags what is uncertain.** A contact found at the same address under another name is marked "À vérifier"
-   (to be checked).
+3. **It flags what is uncertain.** A contact found at the same address under another name is marked "To check".
 
 Large open datasets are not downloaded. Knockador reads only the few megabytes that cover your area.
 
@@ -102,7 +101,7 @@ APP_HOST=knockador.example.com
 ### Forgotten password
 
 ```bash
-docker compose exec knockador node launcher/launcher.mjs nouveau-code
+docker compose exec knockador node launcher/launcher.mjs new-code
 ```
 
 ### Automatic updates
@@ -144,8 +143,7 @@ and sole traders who publish no contact details.
 
 ### How do I find businesses without a website near me?
 
-Search around your address, tick **Sans site web** (without website) and choose **Joignables** (reachable) in the contact
-filter. The list then shows only businesses that have no website but do have a phone number, an email or a social profile.
+Search around your address, tick **No website** and choose **Reachable** in the contact filter. The list then shows only businesses that have no website but do have a phone number, an email or a social profile.
 
 ### Is Knockador a Google Maps scraper?
 
@@ -169,7 +167,7 @@ and the companies' own websites. Knockador does not guess email addresses.
 ### Can I export the leads to Excel or a CRM?
 
 Yes. The CSV export follows the filters on screen. It has 22 columns, including phone, email, website, social profiles,
-address, distance, activity and coordinates.
+address, distance, activity and coordinates. Columns are in English or French, like the interface.
 
 ### How large can the search area be?
 
@@ -182,7 +180,7 @@ No. The Docker image is built and tested for linux/arm64 only.
 
 ### Is the interface available in English?
 
-Not yet. The interface is in French. Business names, addresses and contact details appear as published by each source.
+Yes, in English and French. Knockador follows the language of your browser, and a menu lets you change it. Business names, addresses and contact details appear as published by each source.
 
 ## Development
 
@@ -209,4 +207,5 @@ and every installation picks it up.
 | [RGE companies, ADEME](https://data.ademe.fr/datasets/liste-des-entreprises-rge-2) | Certified renovation contractors in France | Licence Ouverte |
 | [Agence Bio](https://opendata.agencebio.org/) | Organic businesses in France | French open data |
 
+English names of French activity codes come from the [NACE Rev. 2 classification](https://ec.europa.eu/eurostat/web/nace) (Eurostat).
 The map uses [Leaflet](https://leafletjs.com/) (BSD-2-Clause).

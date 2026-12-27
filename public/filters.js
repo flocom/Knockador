@@ -7,8 +7,9 @@ export const SECTIONS = {
 
 export const SOURCES = { registre: 'Registre', osm: 'OpenStreetMap', overture: 'Overture Maps' };
 
-/** +33299569641 -> 02 99 56 96 41 ; les autres pays gardent leur indicatif. */
-export function showPhone(p) {
+/** +33299569641 -> 02 99 56 96 41 en français ; les autres gardent leur indicatif. */
+export function showPhone(p, lang = 'fr') {
+  if (lang !== 'fr' && /^\+33\d{9}$/.test(p)) return p.replace(/^\+33(\d)/, '+33 $1').replace(/(\d\d)(?=(\d\d)*$)/g, ' $1');
   if (/^\+33\d{9}$/.test(p)) return `0${p.slice(3)}`.replace(/(\d\d)(?=\d)/g, '$1 ');
   if (/^\+1\d{10}$/.test(p)) return p.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 $1 $2 $3');
   if (/^\+41\d{9}$/.test(p)) return p.replace(/^\+41(\d\d)(\d{3})(\d\d)(\d\d)$/, '+41 $1 $2 $3 $4');

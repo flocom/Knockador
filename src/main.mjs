@@ -20,8 +20,9 @@ fs.mkdirSync(data, { recursive: true, mode: 0o700 });
 const db = openDb(path.join(data, DB_FILE));
 const auth = new Auth(db);
 
-if (process.argv[2] === 'nouveau-code') {
-  console.log(`Mot de passe effacé. Code d’installation : ${auth.reset()}`);
+if (['nouveau-code', 'new-code'].includes(process.argv[2])) {
+  const code = auth.reset();
+  console.log(`Password cleared. Setup code: ${code}\nMot de passe effacé. Code d’installation : ${code}`);
   process.exit(0);
 }
 
@@ -87,7 +88,7 @@ server.on('error', (e) => {
 });
 server.listen(Number(env.PORT) || 8790, env.HOST || '127.0.0.1', () => {
   console.log(`Knockador ${version} est prêt.`);
-  if (!auth.configured) console.log(`\n  Ouvrez l’adresse de Knockador et saisissez ce code d’installation : ${auth.code()}\n`);
+  if (!auth.configured) console.log(`\n  Open Knockador in your browser and enter this setup code: ${auth.code()}\n  Ouvrez Knockador dans votre navigateur et saisissez ce code d’installation : ${auth.code()}\n`);
   process.send?.('ready');
   updater?.start();
 });

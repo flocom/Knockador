@@ -1,5 +1,6 @@
 // Une seule grille d'activités (sections NAF) pour les deux sources.
 import { readFileSync } from 'node:fs';
+import { activity } from '../public/i18n.js';
 
 const NAF = JSON.parse(readFileSync(new URL('./data/naf.json', import.meta.url), 'utf8'));
 
@@ -10,6 +11,12 @@ export const HEADCOUNT = {
 };
 
 export const nafLabel = (code) => NAF[code] ?? '';
+
+// Intitulés officiels de la NACE (Eurostat), dont la NAF est la version française.
+const NACE = JSON.parse(readFileSync(new URL('./data/nace-en.json', import.meta.url), 'utf8'));
+
+/** Activité d'une fiche dans la langue voulue. */
+export const activityIn = (lang, c) => (lang === 'fr' ? c.activity : NACE[c.naf?.slice(0, 5)] ?? activity(lang, c.activity));
 
 /** Section (lettre) d'un code NAF. */
 export function nafSection(code) {

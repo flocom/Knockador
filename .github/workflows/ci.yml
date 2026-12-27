@@ -39,7 +39,7 @@ jobs:
           docker compose down
           docker compose up -d --no-build --wait --wait-timeout 90
           test -n "$before" && test "$before" = "$(code)"
-          docker compose exec -T knockador node launcher/launcher.mjs nouveau-code | grep "Mot de passe effacé"
+          docker compose exec -T knockador node launcher/launcher.mjs new-code | grep "Password cleared"
       - name: Le fichier pour Traefik est valide
         run: |
           APP_HOST=knockador.example.com docker compose -f docker-compose.traefik.yml config -q

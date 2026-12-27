@@ -71,7 +71,7 @@ export class Searches {
     const live = this.#running?.id === r.id ? this.#running : null;
     return {
       id: r.id, label: r.label, lat: r.lat, lon: r.lon, country: r.country, radius: r.radius, sections: [...r.sections], status: r.status,
-      message: r.message, total: r.total, createdAt: r.created_at, finishedAt: r.finished_at, found: live?.count ?? 0, ratio: live?.ratio ?? 0, sites: live?.total ?? 0,
+      message: r.message.startsWith('[') ? JSON.parse(r.message) : r.message, total: r.total, createdAt: r.created_at, finishedAt: r.finished_at, found: live?.count ?? 0, ratio: live?.ratio ?? 0, sites: live?.total ?? 0,
     };
   }
 
@@ -91,16 +91,16 @@ export class Searches {
         this.db.prepare('DELETE FROM companies WHERE search_id=?').run(id);
         const put = this.db.prepare('INSERT OR REPLACE INTO companies VALUES(?,?,?,?)');
         for (const { names, ...c } of list) put.run(id, c.key, c.distance, JSON.stringify(c));
-        this.db.prepare("UPDATE searches SET status='contacts', message=?, total=?, finished_at=? WHERE id=?").run(notes.join(' '), list.length, Date.now(), id);
+        this.db.prepare("UPDATE searches SET status='contacts', message=?, total=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), list.length, Date.now(), id);
       });
       Object.assign(run, { count: 0, ratio: 0 });
       const missed = await this.#contacts(id, list, run);
-      if (missed) notes.push(`${missed} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.`);
-      this.db.prepare("UPDATE searches SET status='fini', message=?, finished_at=? WHERE id=?").run(notes.join(' '), Date.now(), id);
+      if (missed) notes.push(['{n} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.', { n: missed }]);
+      this.db.prepare("UPDATE searches SET status='fini', message=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), Date.now(), id);
     } catch (e) {
       if (!run.stop.signal.aborted) {
         this.log.error(`Recherche ${id} : ${e.message}`);
-        this.db.prepare("UPDATE searches SET status='erreur', message=? WHERE id=?").run(`La recherche a échoué : ${e.message}. Relancez-la dans quelques minutes.`, id);
+        this.db.prepare("UPDATE searches SET status='erreur', message=? WHERE id=?").run(JSON.stringify([['La recherche a échoué : {e}. Relancez-la dans quelques minutes.', { e: e.message }]]), id);
       }
     } finally {
       this.#running = null;
@@ -125,10 +125,10 @@ export class Searches {
       ...(france ? this.labels.map((l) => safe(l.contacts(ask), l.constructor.name)) : []),
     ]);
     signal.throwIfAborted();
-    const down = [[registry, 'le registre français'], [osm, 'OpenStreetMap'], [overture, 'Overture Maps']].filter(([r]) => r?.error).map(([, n]) => n);
+    const down = [[registry, 'registre français'], [osm, 'OpenStreetMap'], [overture, 'Overture Maps']].filter(([r]) => r?.error).map(([, n]) => n);
     if ([registry, osm, overture].every((r) => !r || r.error)) throw osm.error;
-    if (down.length) notes.push(`Sans réponse de ${down.join(' ni de ').replace('de le ', 'du ')} : la liste est moins complète. Actualisez plus tard.`);
-    if ([registry, osm, overture].some((r) => r?.partial)) notes.push('Zone trop dense : la liste est incomplète. Réduisez le rayon ou choisissez une activité.');
+    if (down.length) notes.push(['Sans réponse : {sources}. La liste est moins complète, actualisez plus tard.', { sources: down }]);
+    if ([registry, osm, overture].some((r) => r?.partial)) notes.push(['Zone trop dense : la liste est incomplète. Réduisez le rayon ou choisissez une activité.']);
 
     let list = registry?.companies ?? [];
     for (const l of labels) if (Array.isArray(l)) bySiret(list, l);
@@ -137,7 +137,7 @@ export class Searches {
     list.sort((a, b) => a.distance - b.distance);
     if (list.length > MAX_LIST) {
       list.length = MAX_LIST;
-      notes.push(`Seules les ${MAX_LIST.toLocaleString('fr-FR')} plus proches sont gardées.`);
+      notes.push(['Seules les {n} plus proches sont gardées.', { n: MAX_LIST }]);
     }
     for (const c of list) delete c.sure;
     return { list, notes };

@@ -12,7 +12,8 @@ une liste à filtrer, puis s'exportent en CSV pour Excel.
 - **En France** : toutes les entreprises ouvertes du registre officiel, avec activité, adresse, SIRET et effectif.
 - **Partout dans le monde** : les lieux connus d'Overture Maps et d'OpenStreetMap.
 
-Aucune clé d'API et aucun fichier `.env` ne sont nécessaires.
+Aucune clé d'API et aucun fichier `.env` ne sont nécessaires. L'écran est en français ou en anglais, selon la langue du
+navigateur ; un menu permet d'en changer.
 
 ## D'où viennent les contacts
 

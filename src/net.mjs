@@ -35,7 +35,7 @@ export async function getJson(url, { signal, timeout = 30_000, tries = 4, wait =
       const res = await fetch(url, { ...init, signal: signal ? AbortSignal.any([signal, limit]) : limit });
       if (res.ok) return await res.json();
       await res.body?.cancel();
-      error = Object.assign(new Error(`réponse HTTP ${res.status}`), { http: res.status });
+      error = Object.assign(new Error(`HTTP ${res.status}`), { http: res.status });
       if (res.status !== 429 && res.status < 500) throw Object.assign(error, { final: true });
       const after = Number(res.headers.get('retry-after'));
       if (after > 0) retry = Math.min(after * 1000, 60_000);
@@ -58,7 +58,7 @@ export async function getBytes(url, { range, signal, timeout = 60_000, tries = 3
       const res = await fetch(url, { headers: { ...headers, Range: `bytes=${range}` }, signal: signal ? AbortSignal.any([signal, limit]) : limit });
       if (res.status === 206) return Buffer.from(await res.arrayBuffer());
       await res.body?.cancel();
-      error = new Error(`réponse HTTP ${res.status}`);
+      error = new Error(`HTTP ${res.status}`);
     } catch (e) {
       signal?.throwIfAborted();
       error = new Error(e.name === 'TimeoutError' ? 'délai dépassé' : 'connexion impossible');
