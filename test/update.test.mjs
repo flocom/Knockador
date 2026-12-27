@@ -84,7 +84,7 @@ test('une version qui casse au démarrage est abandonnée et la base est remise 
   assert.equal((await until(a.live)).version, image);
   assert.equal(a.logs().match(/n'a pas démarré/g).length, 3);
   const db = new DatabaseSync(path.join(a.data, 'knockador.db'), { readOnly: true });
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
   assert.equal(db.prepare("SELECT count(*) n FROM settings WHERE key='setup_code'").get().n, 1);
   db.close();
   await new Promise((r) => setTimeout(r, 1000));

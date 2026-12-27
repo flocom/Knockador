@@ -1,13 +1,24 @@
 # Knockador
 
-Knockador liste les entreprises autour d'un lieu, dans le rayon de votre choix (de 100 m à 50 km). Les résultats
-s'affichent sur une carte et dans une liste à filtrer, puis s'exportent en CSV pour Excel.
+Knockador liste les entreprises autour d'un lieu, dans le rayon de votre choix (de 100 m à 50 km), et cherche comment
+les contacter : téléphone, e-mail, site, réseaux sociaux, page de contact. Les résultats s'affichent sur une carte et dans
+une liste à filtrer, puis s'exportent en CSV pour Excel.
 
+- **Avec ou sans site web.** Un filtre montre les entreprises sans site, y compris celles dont le site a disparu.
 - **En France** : toutes les entreprises ouvertes du registre officiel, avec activité, adresse, SIRET et effectif.
-- **Partout dans le monde** : les commerces, bureaux et artisans d'OpenStreetMap, avec téléphone, e-mail et site
-  quand ils y sont renseignés. En France, ces contacts complètent le registre.
+- **Partout dans le monde** : les lieux connus d'Overture Maps et d'OpenStreetMap.
 
 Aucune clé d'API et aucun fichier `.env` ne sont nécessaires.
+
+## D'où viennent les contacts
+
+1. Overture Maps et OpenStreetMap, dans le monde entier.
+2. En France, les annuaires officiels des artisans RGE (ADEME) et des professionnels bio (Agence Bio).
+3. Les sites des entreprises : Knockador lit l'accueil, la page de contact et les mentions légales quand il manque un
+   téléphone ou un e-mail. La liste est utilisable pendant ce temps.
+
+Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours et ne lit pas les sites des grandes enseignes,
+dont les contacts ne sont pas ceux du commerce local.
 
 ## Installation
 
@@ -62,7 +73,9 @@ docker compose build --pull && docker compose up -d
 
 ## À savoir
 
-- Le registre ne donne ni téléphone ni e-mail. Un contact n'apparaît que si OpenStreetMap le connaît et que le nom correspond.
+- Certaines entreprises restent sans contact : surtout les sociétés immobilières, les holdings et les indépendants sans enseigne.
+- « À vérifier » signale un contact trouvé à la même adresse sous un autre nom : c'est souvent l'enseigne, parfois l'ancien occupant.
+- Un site est dit disparu quand son nom de domaine n'existe plus.
 - En France, un même commerce peut figurer deux fois si son enseigne diffère de sa raison sociale.
 - Les entreprises opposées à l'usage commercial de leurs données sont masquées de la liste et de l'export, sauf demande.
 - Une grande zone dense prend plusieurs minutes, car les services gratuits limitent le nombre d'appels.
@@ -70,7 +83,7 @@ docker compose build --pull && docker compose up -d
 
 ## Développement
 
-Node.js 22.13 ou plus, sans aucune dépendance.
+Node.js 22.15 ou plus, sans aucune dépendance.
 
 ```bash
 npm test
@@ -83,5 +96,8 @@ npm start
 ## Sources
 
 [API Recherche d'entreprises](https://recherche-entreprises.api.gouv.fr/) (Licence Ouverte),
+[liste des entreprises RGE](https://data.ademe.fr/datasets/liste-des-entreprises-rge-2) et
+[annuaire de l'Agence Bio](https://opendata.agencebio.org/) (données publiques),
+[Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
 [OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass et Photon (ODbL),
 [Leaflet](https://leafletjs.com/) (BSD-2).

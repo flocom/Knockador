@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { distance } from '../src/geo.mjs';
+import { NONE } from '../src/contact.mjs';
 import { openDb } from '../src/db.mjs';
 import { Searches } from '../src/search.mjs';
+import { Bio, Rge } from '../src/sources/labels.mjs';
 import { Osm } from '../src/sources/osm.mjs';
 import { Registry } from '../src/sources/registry.mjs';
 import { company, fake, quiet, until } from './help.mjs';
@@ -80,9 +82,9 @@ test('OpenStreetMap : lecture, et passage au second serveur', async (t) => {
     asked = new URLSearchParams(body).get('data');
     return { elements: [cafe, { type: 'way', id: 2, center: { lat: 45.5, lon: -73.56 }, tags: { name: 'Piège', shop: 'clothes', website: 'javascript:alert(1)' } }, { type: 'node', id: 3, lat: 46, lon: -73.56, tags: { name: 'Loin', shop: 'yes' } }] };
   });
-  const { companies } = await new Osm({ servers: [down, up], agent: 'test', wait: 5 }).search({ lat: 45.5, lon: -73.56, radius: 300, sections: [] });
+  const { companies } = await new Osm({ servers: [down, up], agent: 'test', wait: 5 }).search({ lat: 45.5, lon: -73.56, radius: 300, sections: [], country: 'CA' });
   assert.match(asked, /around:300,45\.500000,-73\.560000/);
-  assert.deepEqual(companies.map((c) => [c.name, c.phone, c.website, c.address]), [['Café Olé', '+1 514 555 0100', 'https://ole.example/', '12 Rue X'], ['Piège', '', '', '']]);
+  assert.deepEqual(companies.map((c) => [c.name, c.phones, c.website, c.address]), [['Café Olé', ['+15145550100'], 'https://ole.example/', '12 Rue X'], ['Piège', [], '', '']]);
 });
 
 test('OpenStreetMap : une réponse tronquée n’est pas prise pour une liste complète', async (t) => {
@@ -91,14 +93,17 @@ test('OpenStreetMap : une réponse tronquée n’est pas prise pour une liste co
 });
 
 const place = (country) => ({ label: 'Ici', ...HERE, country, radius: 500, sections: [] });
-const row = (key, more) => ({ key, siret: key, names: [key], name: key, lat: HERE.lat, lon: HERE.lon, distance: 1, phone: '', website: '', email: '', source: 'registre', ...more });
+const row = (key, more) => ({ key, siret: key, names: [key], name: key, lat: HERE.lat, lon: HERE.lon, distance: 1, address: '', activity: 'x', ...NONE, sources: ['registre'], ...more });
+const source = (list, calls = [], name = '') => ({ search: async () => (calls.push(name), { companies: list.map((c) => ({ ...c })), partial: false }) });
+const down = { search: async () => { throw new Error('panne'); } };
+const silent = { visit: async () => { throw new Error('non prévu'); }, gone: async () => false };
 
-test('recherche : la France interroge le registre, le reste du monde seulement OpenStreetMap', async () => {
+test('recherche : la France interroge le registre et les annuaires, le reste du monde non', async () => {
   const asked = [];
   const s = new Searches({
-    db: openDb(':memory:'), log: quiet,
-    registry: { search: async () => (asked.push('registre'), { companies: [row('1')], partial: false }) },
-    osm: { search: async () => (asked.push('osm'), { companies: [row('o', { source: 'osm', lat: 10 })], partial: false }) },
+    db: openDb(':memory:'), log: quiet, web: silent,
+    registry: source([row('1')], asked, 'registre'), osm: source([row('o', { siret: '', lat: 10 })], asked, 'osm'), overture: source([], asked, 'overture'),
+    labels: [{ contacts: async () => (asked.push('rge'), [{ siret: '1', phones: ['02 99 00 00 01'] }]) }],
   });
   const fr = s.create(place('FR'));
   const ca = s.create(place('CA'));
@@ -106,36 +111,70 @@ test('recherche : la France interroge le registre, le reste du monde seulement O
   await until(() => s.idle);
   assert.equal(s.get(fr.id).total, 2);
   assert.equal(s.get(ca.id).total, 1);
-  assert.deepEqual(asked, ['osm', 'registre', 'osm']);
+  assert.deepEqual(asked, ['registre', 'osm', 'overture', 'rge', 'osm', 'overture']);
+  assert.deepEqual(s.companies(fr.id)[0].phones, ['+33299000001']);
   assert.equal(s.companies(fr.id)[0].names, undefined);
 });
 
-test('recherche : une source en panne laisse l’autre, deux pannes gardent l’ancienne liste', async () => {
-  let osmDown = true;
-  let regDown = false;
-  const s = new Searches({
-    db: openDb(':memory:'), log: quiet,
-    registry: { search: async () => { if (regDown) throw new Error('panne'); return { companies: [row('1')], partial: false }; } },
-    osm: { search: async () => { if (osmDown) throw new Error('panne'); return { companies: [], partial: false }; } },
-  });
+test('recherche : une source en panne laisse les autres, toutes en panne gardent l’ancienne liste', async () => {
+  const s = new Searches({ db: openDb(':memory:'), log: quiet, web: silent, registry: source([row('1')]), osm: down, overture: down, labels: [{ contacts: down.search }] });
   const { id } = s.create(place('FR'));
   await until(() => s.idle);
   assert.equal(s.get(id).status, 'fini');
-  assert.match(s.get(id).message, /OpenStreetMap n’a pas répondu/);
-  regDown = true;
+  assert.match(s.get(id).message, /^Sans réponse de OpenStreetMap ni de Overture Maps/);
+  s.registry = down;
   s.again(id);
   await until(() => s.idle);
   assert.equal(s.get(id).status, 'erreur');
   assert.equal(s.companies(id).length, 1);
 });
 
-test('recherche : supprimer pendant la lecture arrête tout et libère la file', async () => {
+test('contacts : sites visités une seule fois, enseignes nationales évitées, site disparu signalé', async () => {
+  const seen = [];
+  const chain = Array.from({ length: 6 }, (_, i) => row(`c${i}`, { siret: '', website: `https://banque.fr/${i}` }));
   const s = new Searches({
-    db: openDb(':memory:'), log: quiet, registry: null,
-    osm: { search: ({ signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))) },
+    db: openDb(':memory:'), log: quiet, registry: null, overture: source([]),
+    osm: source([
+      row('a', { website: 'https://a.fr/' }), row('mort', { website: 'https://mort.fr/' }), row('panne', { website: 'https://panne.fr/' }),
+      row('plein', { website: 'https://plein.fr/', phones: ['+33299000009'], emails: ['x@plein.fr'] }), row('rien'), ...chain,
+    ]),
+    web: {
+      visit: async (url) => {
+        seen.push(url);
+        if (url.includes('mort')) throw Object.assign(new Error('x'), { code: 'ENOTFOUND' });
+        if (url.includes('panne')) throw new Error('délai');
+        return { emails: ['info@a.fr'], phones: ['+33299000001'], urls: ['https://instagram.com/a'], form: 'https://a.fr/contact' };
+      },
+      gone: async (h) => h === 'mort.fr',
+    },
   });
+  const { id } = s.create(place('CA'));
+  await until(() => s.idle);
+  const by = Object.fromEntries(s.companies(id).map((c) => [c.key, c]));
+  assert.deepEqual(seen.sort(), ['https://a.fr/', 'https://mort.fr/', 'https://panne.fr/']);
+  assert.deepEqual([by.a.emails, by.a.phones, by.a.links[0].name, by.a.form], [['info@a.fr'], ['+33299000001'], 'Instagram', 'https://a.fr/contact']);
+  assert.deepEqual([by.mort.website, by.mort.oldSite], ['', 'https://mort.fr/']);
+  assert.equal(by.panne.website, 'https://panne.fr/');
+  s.again(id);
+  await until(() => s.idle);
+  assert.equal(seen.length, 4); // seul le site en panne est retenté
+});
+
+test('recherche : supprimer pendant la lecture arrête tout et libère la file', async () => {
+  const wait = { search: ({ signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))) };
+  const s = new Searches({ db: openDb(':memory:'), log: quiet, registry: null, osm: wait, overture: wait });
   const { id } = s.create(place('CA'));
   s.remove(id);
   await until(() => s.idle);
   assert.equal(s.get(id), undefined);
+});
+
+test('annuaires RGE et Bio', async (t) => {
+  const ademe = await fake(t, (u) => (u.searchParams.get('after') ? { results: [] } : { results: [{ siret: '1', telephone: '0299000001' }, { siret: '1', telephone: '0299000001' }], next: 'http://ailleurs.example/' }));
+  assert.equal((await new Rge({ base: ademe, agent: 'test' }).contacts({ ...HERE, radius: 100 })).length, 1);
+  const bio = await fake(t, () => ({ items: [
+    { siret: '2', telephone: '0299000002', email: 'a@b.fr', siteWebs: [{ url: 'b.fr', active: true }], adressesOperateurs: [{ lat: HERE.lat, long: HERE.lon }] },
+    { siret: '3', adressesOperateurs: [{ lat: 40, long: 2 }] },
+  ] }));
+  assert.deepEqual((await new Bio({ base: bio, agent: 'test' }).contacts({ ...HERE, radius: 100 })).map((r) => [r.siret, r.urls]), [['2', ['b.fr']]]);
 });

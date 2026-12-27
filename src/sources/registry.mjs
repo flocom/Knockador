@@ -1,6 +1,7 @@
 // Registre officiel français : API Recherche d'entreprises (sans clé, 7 appels par seconde au plus).
 import { HEADCOUNT, nafLabel, nafSection } from '../activity.mjs';
 import { distance, split } from '../geo.mjs';
+import { NONE } from '../contact.mjs';
 import { getJson, pace } from '../net.mjs';
 
 const PER_PAGE = 25;
@@ -110,11 +111,11 @@ function convert(r) {
     const brand = clean(e.nom_commercial || e.liste_enseignes?.[0]);
     if (!legal && !brand) continue;
     out.push({
-      key: e.siret, source: 'registre', siret: e.siret, siren: r.siren, name: brand || legal, legal,
+      key: e.siret, sources: ['registre'], siret: e.siret, siren: r.siren, name: brand || legal, legal,
       names: [legal, clean(r.nom_raison_sociale), brand, ...(e.liste_enseignes ?? []).map(clean)].filter(Boolean),
       naf, section: nafSection(naf), activity: nafLabel(naf), address: street(e), postcode: clean(e.code_postal), city: clean(e.libelle_commune),
       lat, lon, headcount: HEADCOUNT[e.tranche_effectif_salarie] ?? '', created: clean(e.date_creation || r.date_creation), head: !!e.est_siege,
-      phone: '', website: '', email: '',
+      ...NONE,
       optout: r.opposition_diffusion_commerciale === true || r.statut_diffusion === 'P' || e.statut_diffusion_etablissement === 'P',
     });
   }

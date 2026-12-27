@@ -75,17 +75,25 @@
         <div>
           <h2 id="title"></h2>
           <p id="count" aria-live="polite"></p>
+          <p id="reach"></p>
         </div>
         <div class="actions">
           <button id="again" type="button">Actualiser</button>
           <a id="export" class="button" download>Exporter en CSV</a>
         </div>
       </header>
+      <div id="progress" class="progress" hidden><i></i></div>
       <p id="note" class="note" hidden></p>
       <div class="filters">
         <input id="f-q" type="search" placeholder="Filtrer : nom, activité, rue, SIRET" aria-label="Filtrer la liste">
         <select id="f-section" aria-label="Activité"></select>
-        <label><input id="f-contact" type="checkbox"> Avec contact</label>
+        <select id="f-contact" aria-label="Contact">
+          <option value="">Avec ou sans contact</option>
+          <option value="any">Joignables</option>
+          <option value="phone">Avec téléphone</option>
+          <option value="email">Avec e-mail</option>
+        </select>
+        <label><input id="f-nosite" type="checkbox"> Sans site web</label>
         <label><input id="f-staff" type="checkbox"> Avec salariés</label>
         <label title="Entreprises qui se sont opposées à l’usage commercial de leurs données"><input id="f-optout" type="checkbox"> Inclure celles qui refusent la prospection</label>
       </div>

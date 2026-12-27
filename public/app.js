@@ -1,4 +1,4 @@
-import { SECTIONS, filter } from './filters.js';
+import { SECTIONS, filter, reachable, showPhone } from './filters.js';
 
 const $ = (id) => document.getElementById(id);
 const RADII = [100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10_000, 15_000, 20_000, 30_000, 40_000, 50_000];
@@ -31,7 +31,7 @@ async function api(path, { method = 'GET', body } = {}) {
 
 async function start() {
   const state = await api('etat');
-  $('version').textContent = `Version ${state.version} · Données : Recherche d’entreprises (data.gouv.fr), © OpenStreetMap`;
+  $('version').textContent = `Version ${state.version} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, © OpenStreetMap, Overture Maps`;
   $('door').hidden = state.connected;
   $('app').hidden = !state.connected;
   if (state.connected) return openApp();
@@ -104,6 +104,7 @@ function draw(lat, lon, r, fit) {
   if (fit) map.fitBounds(circle.getBounds(), { padding: [16, 16] });
 }
 
+const PICKED = { fillColor: '#a8321f' };
 const DOT = { radius: 5, color: '#fff', weight: 1, fillColor: '#b67d1c', fillOpacity: 0.95 };
 
 function drawDots(list) {
@@ -249,11 +250,13 @@ let limit = PAGE;
 let selected = '';
 let poll;
 
-const busy = (s) => s.status === 'attente' || s.status === 'encours';
+const listing = (s) => s.status === 'attente' || s.status === 'encours'; // la liste n'est pas encore là
+const busy = (s) => listing(s) || s.status === 'contacts';
 
 function state(s) {
   if (s.status === 'attente') return 'en attente';
   if (s.status === 'encours') return s.found ? `${nf.format(s.found)} trouvées…` : 'recherche en cours…';
+  if (s.status === 'contacts') return `${plural(s.total)}, contacts en cours…`;
   if (s.status === 'erreur') return 'échec';
   return plural(s.total);
 }
@@ -265,9 +268,11 @@ async function refresh() {
     drawHistory();
     const now = current && searches.find((s) => s.id === current.id);
     if (now) {
-      const done = busy(current) && !busy(now);
+      const changed = current.status !== now.status;
+      const first = listing(current);
       current = now;
-      if (done) await loadList();
+      // Deux arrivées : la liste, puis les contacts. La seconde ne déplace pas le lecteur.
+      if (changed && !listing(now)) await loadList(!first);
       else drawHead();
     }
   } finally {
@@ -319,7 +324,7 @@ async function openSearch(id) {
   await loadList();
 }
 
-async function loadList() {
+async function loadList(keepView = false) {
   const id = current.id;
   const list = await api(`recherches/${id}/entreprises`);
   if (current?.id !== id) return;
@@ -332,32 +337,41 @@ async function loadList() {
     ...Object.keys(SECTIONS).filter((k) => counts[k]).map((k) => el('option', { value: k, textContent: `${SECTIONS[k]} (${nf.format(counts[k])})` })),
   );
   $('f-section').value = counts[keep] ? keep : '';
-  apply();
+  apply(keepView);
 }
 
-const filters = () => ({ q: $('f-q').value.trim(), section: $('f-section').value, contact: $('f-contact').checked ? '1' : '', staff: $('f-staff').checked ? '1' : '', optout: $('f-optout').checked ? '1' : '' });
+const filters = () => ({ q: $('f-q').value.trim(), section: $('f-section').value, contact: $('f-contact').value, nosite: $('f-nosite').checked ? '1' : '', staff: $('f-staff').checked ? '1' : '', optout: $('f-optout').checked ? '1' : '' });
 
-function apply() {
+function apply(keepView = false) {
   if (!current) return;
   shown = filter(all, filters());
-  limit = PAGE;
-  selected = '';
-  $('table').scrollTop = 0;
+  const top = $('table').scrollTop;
+  if (!keepView) {
+    limit = PAGE;
+    selected = '';
+  }
   drawHead();
   drawRows();
   drawDots(shown);
+  $('table').scrollTop = keepView ? top : 0;
+  if (keepView) markers.get(selected)?.setStyle(PICKED);
 }
 
 function drawHead() {
   $('title').textContent = `${current.label}, ${km(current.radius)} autour`;
   const refused = all.filter((c) => c.optout).length;
-  const wait = busy(current);
+  const wait = listing(current);
   $('count').textContent = wait
     ? `${current.status === 'attente' ? 'En attente de la recherche précédente' : 'Recherche en cours'}${current.found ? ` : ${nf.format(current.found)} trouvées` : ''}${current.ratio ? ` (${Math.round(current.ratio * 100)} %)` : ''}…`
     : `${shown.length === all.length ? plural(all.length) : `${nf.format(shown.length)} sur ${plural(all.length)}`}${refused && !$('f-optout').checked ? `. ${nf.format(refused)} masquées car elles refusent la prospection.` : ''}`;
-  $('note').textContent = wait ? '' : current.message;
-  $('note').hidden = wait || !current.message;
-  $('again').disabled = wait;
+  const n = (test) => nf.format(shown.filter(test).length);
+  $('reach').textContent = wait || !shown.length ? '' : `${n(reachable)} joignables : ${n((c) => c.phones.length)} avec téléphone, ${n((c) => c.emails.length)} avec e-mail. ${n((c) => !c.website)} sans site web.`;
+  const visiting = current.status === 'contacts';
+  $('progress').hidden = !visiting && !(wait && current.ratio);
+  $('progress').firstElementChild.style.width = `${Math.round(current.ratio * 100)}%`;
+  $('note').textContent = wait ? '' : visiting ? `Lecture des sites pour trouver d’autres contacts${current.sites ? ` : ${nf.format(current.found)} sur ${nf.format(current.sites)}` : ''}. Vous pouvez déjà utiliser la liste.` : current.message;
+  $('note').hidden = !$('note').textContent;
+  $('again').disabled = busy(current);
   const q = new URLSearchParams(Object.entries(filters()).filter(([, v]) => v));
   $('export').href = `api/recherches/${current.id}/export.csv?${q}`;
   $('export').hidden = !shown.length;
@@ -367,21 +381,27 @@ function drawRows() {
   $('rows').replaceChildren(...shown.slice(0, limit).map(row));
   $('more').hidden = shown.length <= limit;
   $('more').textContent = `Afficher plus (${nf.format(shown.length - limit)} restantes)`;
-  $('empty').hidden = !!shown.length || busy(current);
+  $('empty').hidden = !!shown.length || listing(current);
   $('empty').textContent = all.length ? 'Aucune entreprise ne correspond à ces filtres.' : 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.';
 }
 
 function row(c) {
   const stop = (e) => e.stopPropagation();
+  const out = { target: '_blank', rel: 'noopener noreferrer', onclick: stop };
   const town = [c.postcode, c.city].filter(Boolean).join(' ');
+  const links = [...c.links, ...(c.form ? [{ name: 'Page de contact', url: c.form }] : [])];
   return el('tr', { id: `r-${c.key}`, className: c.key === selected ? 'on' : '', onclick: () => select(c.key, true) },
-    el('td', {}, el('b', { textContent: c.name }), c.legal && c.legal !== c.name && el('small', { textContent: c.legal }), c.siret && el('small', { textContent: `SIRET ${c.siret}` }), c.optout && el('small', { className: 'flag', textContent: 'Refuse la prospection' })),
+    el('td', {}, el('b', { textContent: c.name }), c.legal && c.legal !== c.name && el('small', { textContent: c.legal }),
+      c.aka && el('small', { textContent: c.unsure ? `À vérifier : « ${c.aka} » à la même adresse` : `Aussi connue comme « ${c.aka} »` }),
+      c.siret && el('small', { textContent: `SIRET ${c.siret}` }), c.optout && el('small', { className: 'flag', textContent: 'Refuse la prospection' })),
     el('td', { textContent: c.activity }),
     el('td', {}, c.address, town && el('small', { textContent: town })),
     el('td', {},
-      c.phone && el('a', { href: `tel:${c.phone.replace(/[^+\d]/g, '')}`, textContent: c.phone, onclick: stop }),
-      c.email && el('a', { href: `mailto:${c.email}`, textContent: c.email, onclick: stop }),
-      c.website && el('a', { href: c.website, target: '_blank', rel: 'noopener noreferrer', textContent: c.website.replace(/^https?:\/\/(www\.)?|\/$/g, ''), onclick: stop })),
+      ...c.phones.map((p) => el('a', { href: `tel:${p}`, textContent: showPhone(p), onclick: stop })),
+      ...c.emails.map((m) => el('a', { href: `mailto:${m}`, textContent: m, title: m, onclick: stop })),
+      c.website && el('a', { ...out, href: c.website, title: c.website, textContent: c.website.replace(/^https?:\/\/(www\.)?|\/$/g, '') }),
+      c.oldSite && el('small', { className: 'flag', title: c.oldSite, textContent: 'Son site n’existe plus' }),
+      links.length > 0 && el('span', { className: 'links' }, ...links.map((l) => el('a', { ...out, href: l.url, textContent: l.name })))),
     el('td', { textContent: c.headcount }),
     el('td', { className: 'num', textContent: km(c.distance) }));
 }
@@ -391,7 +411,7 @@ function select(key, move) {
   document.getElementById(`r-${selected}`)?.classList.remove('on');
   selected = key;
   const m = markers.get(key);
-  m?.setStyle({ ...DOT, fillColor: '#a8321f' }).bringToFront().openTooltip();
+  m?.setStyle({ ...DOT, ...PICKED }).bringToFront().openTooltip();
   if (move) {
     if (m) map.setView(m.getLatLng(), Math.max(map.getZoom(), 16));
   } else {
@@ -411,9 +431,9 @@ async function openApp() {
   let timer;
   $('f-q').oninput = () => {
     clearTimeout(timer);
-    timer = setTimeout(apply, 200);
+    timer = setTimeout(() => apply(), 200);
   };
-  for (const id of ['f-section', 'f-contact', 'f-staff', 'f-optout']) $(id).onchange = apply;
+  for (const id of ['f-section', 'f-contact', 'f-nosite', 'f-staff', 'f-optout']) $(id).onchange = () => apply();
   $('more').onclick = () => {
     limit += PAGE * 3;
     drawRows();

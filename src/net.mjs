@@ -48,3 +48,22 @@ export async function getJson(url, { signal, timeout = 30_000, tries = 4, wait =
     await sleep(retry, signal);
   }
 }
+
+/** Lit un morceau de fichier distant (en-tête Range). */
+export async function getBytes(url, { range, signal, timeout = 60_000, tries = 3, wait = 1500, headers = {} }) {
+  for (let i = 1; ; i++) {
+    let error;
+    try {
+      const limit = AbortSignal.timeout(timeout);
+      const res = await fetch(url, { headers: { ...headers, Range: `bytes=${range}` }, signal: signal ? AbortSignal.any([signal, limit]) : limit });
+      if (res.status === 206) return Buffer.from(await res.arrayBuffer());
+      await res.body?.cancel();
+      error = new Error(`réponse HTTP ${res.status}`);
+    } catch (e) {
+      signal?.throwIfAborted();
+      error = new Error(e.name === 'TimeoutError' ? 'délai dépassé' : 'connexion impossible');
+    }
+    if (i >= tries) throw error;
+    await sleep(wait * i, signal);
+  }
+}

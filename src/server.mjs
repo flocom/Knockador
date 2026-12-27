@@ -58,7 +58,7 @@ export function createServer({ auth, searches, places, version, log = console })
     'GET recherches/:id/entreprises': (c) => searches.companies(c.search.id),
     'GET recherches/:id/export.csv': (c) => {
       const g = (k) => c.query.get(k) ?? '';
-      const list = filter(searches.companies(c.search.id), { q: g('q'), section: g('section'), contact: g('contact'), staff: g('staff'), optout: g('optout') });
+      const list = filter(searches.companies(c.search.id), { q: g('q'), section: g('section'), contact: g('contact'), nosite: g('nosite'), staff: g('staff'), optout: g('optout') });
       const slug = c.search.label.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50).toLowerCase() || 'liste';
       c.res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       c.res.setHeader('Content-Disposition', `attachment; filename="entreprises-${slug}.csv"`);

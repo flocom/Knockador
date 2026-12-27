@@ -1,9 +1,12 @@
+import { SOURCES, showPhone } from '../public/filters.js';
+
 const COLUMNS = [
-  ['Nom', 'name'], ['Raison sociale', 'legal'], ['Activité', 'activity'], ['Code NAF', 'naf'], ['Adresse', 'address'], ['Code postal', 'postcode'],
-  ['Ville', 'city'], ['Distance (m)', 'distance'], ['Téléphone', 'phone'], ['E-mail', 'email'], ['Site', 'website'], ['Salariés', 'headcount'],
+  ['Nom', 'name'], ['Raison sociale', 'legal'], ['Enseigne probable', (c) => (c.aka ? c.aka + (c.unsure ? ' (à vérifier)' : '') : '')], ['Activité', 'activity'], ['Code NAF', 'naf'], ['Adresse', 'address'], ['Code postal', 'postcode'],
+  ['Ville', 'city'], ['Distance (m)', 'distance'], ['Téléphone', (c) => c.phones.map(showPhone).join(', ')], ['E-mail', (c) => c.emails.join(', ')], ['Site', 'website'],
+  ['Site disparu', 'oldSite'], ['Page de contact', 'form'], ['Réseaux et annuaires', (c) => c.links.map((l) => l.url).join(' ')], ['Salariés', 'headcount'],
   ['Création', 'created'], ['SIRET', 'siret'], ['Latitude', 'lat'], ['Longitude', 'lon'],
   ['Refuse la prospection', (c) => (c.optout ? 'oui' : '')],
-  ['Source', (c) => ({ registre: 'Registre', osm: 'OpenStreetMap' })[c.source] ?? 'Registre et OpenStreetMap'],
+  ['Sources', (c) => c.sources.map((s) => SOURCES[s] ?? s).join(', ')],
 ];
 
 function cell(v) {

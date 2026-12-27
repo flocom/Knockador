@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Auth } from '../src/auth.mjs';
+import { NONE } from '../src/contact.mjs';
 import { openDb } from '../src/db.mjs';
 import { Searches } from '../src/search.mjs';
 import { createServer } from '../src/server.mjs';
@@ -11,9 +12,9 @@ const PASS = 'motdepasse-de-test';
 async function app(t) {
   const db = openDb(':memory:');
   const auth = new Auth(db);
-  const c = { key: '1', siret: '1', names: ['A'], name: 'Alpha', section: 'I', lat: 1, lon: 1, distance: 5, phone: '', website: '', email: '', source: 'osm' };
+  const c = { key: '1', siret: '1', names: ['A'], name: 'Alpha', section: 'I', lat: 1, lon: 1, distance: 5, ...NONE, sources: ['osm'] };
   const osm = { search: async () => ({ companies: [c, { ...c, key: '2', name: 'Beta', section: 'G' }], partial: false }) };
-  const searches = new Searches({ db, osm, registry: null, log: quiet });
+  const searches = new Searches({ db, osm, overture: { search: async () => ({ companies: [] }) }, registry: null, log: quiet });
   const places = { find: async (q) => [{ label: q, lat: 1, lon: 1, country: 'CA' }], at: async () => ({ label: 'Trouvé', country: 'CA' }) };
   const s = createServer({ auth, searches, places, version: '1.2.3', log: quiet });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));

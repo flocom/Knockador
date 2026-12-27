@@ -15,7 +15,7 @@ CREATE TABLE searches (
   country     TEXT NOT NULL,
   radius      INTEGER NOT NULL,            -- mètres
   sections    TEXT NOT NULL,               -- lettres d'activité, vide : toutes
-  status      TEXT NOT NULL,               -- attente, encours, fini, erreur
+  status      TEXT NOT NULL,               -- attente, encours, contacts, fini, erreur
   message     TEXT NOT NULL DEFAULT '',
   total       INTEGER NOT NULL DEFAULT 0,
   created_at  INTEGER NOT NULL,
@@ -29,6 +29,9 @@ CREATE TABLE companies (
   PRIMARY KEY (search_id, key)
 ) WITHOUT ROWID;
 CREATE INDEX companies_distance ON companies(search_id, distance);`,
+  `
+-- Sites déjà visités : ils ne sont pas relus à chaque recherche.
+CREATE TABLE sites (host TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL) WITHOUT ROWID;`,
 ];
 
 export function openDb(file) {

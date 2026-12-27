@@ -29,12 +29,17 @@ const { createServer } = await import('./server.mjs');
 const { Searches } = await import('./search.mjs');
 const { Registry } = await import('./sources/registry.mjs');
 const { Osm } = await import('./sources/osm.mjs');
+const { Overture } = await import('./sources/overture.mjs');
+const { Bio, Rge } = await import('./sources/labels.mjs');
 const { Places } = await import('./places.mjs');
 const { Updater } = await import('./update.mjs');
 
 // Les services libres demandent à chaque logiciel de se nommer.
 const agent = env.KNOCKADOR_AGENT || `Knockador/${version} (+https://github.com/flocom/Knockador)`;
-const searches = new Searches({ db, registry: new Registry({ agent }), osm: new Osm({ agent }) });
+const searches = new Searches({
+  db, agent, registry: new Registry({ agent }), osm: new Osm({ agent }),
+  overture: new Overture({ agent, cache: path.join(data, 'cache') }), labels: [new Rge({ agent }), new Bio({ agent })],
+});
 const server = createServer({ auth, searches, places: new Places({ agent }), version });
 
 let closing;

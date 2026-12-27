@@ -5,18 +5,32 @@ export const SECTIONS = {
   N: 'Services aux entreprises', O: 'Administration', P: 'Enseignement', Q: 'Santé et social', R: 'Loisirs et culture', S: 'Services aux particuliers', T: 'Ménages employeurs', U: 'Organisations internationales',
 };
 
+export const SOURCES = { registre: 'Registre', osm: 'OpenStreetMap', overture: 'Overture Maps' };
+
+/** +33299569641 -> 02 99 56 96 41 ; les autres pays gardent leur indicatif. */
+export function showPhone(p) {
+  if (/^\+33\d{9}$/.test(p)) return `0${p.slice(3)}`.replace(/(\d\d)(?=\d)/g, '$1 ');
+  if (/^\+1\d{10}$/.test(p)) return p.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 $1 $2 $3');
+  if (/^\+41\d{9}$/.test(p)) return p.replace(/^\+41(\d\d)(\d{3})(\d\d)(\d\d)$/, '+41 $1 $2 $3 $4');
+  return p;
+}
+
+export const reachable = (c) => !!(c.phones.length || c.emails.length || c.links.length || c.form);
+const CONTACT = { any: reachable, phone: (c) => c.phones.length, email: (c) => c.emails.length };
+
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** f : { q, section, contact, staff, optout } */
+/** f : { q, section, contact (any, phone, email), nosite, staff, optout } */
 export function filter(list, f) {
   const terms = fold(f.q).split(/\s+/).filter(Boolean);
   return list.filter((c) => {
     if (f.section && c.section !== f.section) return false;
     if (!f.optout && c.optout) return false;
-    if (f.contact && !c.phone && !c.email && !c.website) return false;
+    if (CONTACT[f.contact] && !CONTACT[f.contact](c)) return false;
+    if (f.nosite && c.website) return false;
     if (f.staff && (!c.headcount || c.headcount === 'Aucun salarié')) return false;
     if (!terms.length) return true;
-    const text = fold([c.name, c.legal, c.activity, c.address, c.postcode, c.city, c.siret, c.naf].join(' '));
+    const text = fold([c.name, c.legal, c.aka, c.activity, c.address, c.postcode, c.city, c.siret, c.naf].join(' '));
     return terms.every((t) => text.includes(t));
   });
 }
