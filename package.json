@@ -2,6 +2,7 @@
   "name": "knockador",
   "version": "1.2.0",
   "description": "Liste les entreprises autour d'un lieu, dans le rayon choisi.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.15" },

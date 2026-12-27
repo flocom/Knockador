@@ -209,3 +209,7 @@ and every installation picks it up.
 
 English names of French activity codes come from the [NACE Rev. 2 classification](https://ec.europa.eu/eurostat/web/nace) (Eurostat).
 The map uses [Leaflet](https://leafletjs.com/) (BSD-2-Clause).
+
+## License
+
+Knockador is released under the [MIT License](LICENSE). The data it collects keeps the license of each source.

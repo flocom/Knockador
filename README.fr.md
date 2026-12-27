@@ -106,3 +106,7 @@ npm start
 [Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
 [OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass et Photon (ODbL),
 [Leaflet](https://leafletjs.com/) (BSD-2).
+
+## Licence
+
+Knockador est publié sous [licence MIT](LICENSE). Les données récupérées gardent la licence de chaque source.
