@@ -1,0 +1,38 @@
+# Rien à régler : docker compose up -d, puis docker compose logs pour lire le code d'installation.
+# Derrière Traefik, prendre plutôt docker-compose.traefik.yml.
+name: knockador
+
+services:
+  knockador:
+    build: https://github.com/flocom/Knockador.git#main
+    image: knockador:local
+    platform: linux/arm64
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-8790}:8790" # à relier à un proxy HTTPS ou à un tunnel
+    volumes:
+      - donnees:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "node", "launcher/health.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  donnees:

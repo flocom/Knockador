@@ -1,0 +1,167 @@
+// Pages et API. Aucune adresse n'est écrite en dur : l'application marche sur l'URL qui l'ouvre.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
+import { SECTIONS, filter } from '../public/filters.js';
+import { fail } from './auth.mjs';
+import { toCsv } from './csv.mjs';
+
+const zip = promisify(gzip);
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'Referrer-Policy': 'strict-origin-when-cross-origin', // les cartes d'OpenStreetMap demandent l'origine
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+};
+
+export function createServer({ auth, searches, places, version, log = console }) {
+  const files = load(ROOT);
+
+  const routes = {
+    'GET etat': (c) => ({ configured: auth.configured, connected: auth.check(c.req), version }),
+    'POST installation': async (c) => enter(c, await auth.setup(c.client, c.body.code, c.body.password)),
+    'POST connexion': async (c) => enter(c, await auth.login(c.client, c.body.password)),
+    'POST deconnexion': (c) => {
+      auth.logout(c.req);
+      return enter(c, '');
+    },
+    'GET lieux': async (c) => {
+      const q = (c.query.get('q') ?? '').trim().slice(0, 200);
+      return q.length < 2 ? [] : outside(places.find(q));
+    },
+    'GET lieu': (c) => outside(places.at(number(c.query.get('lat'), -90, 90), number(c.query.get('lon'), -180, 180))),
+    'GET recherches': () => searches.list(),
+    'POST recherches': async (c) => {
+      const b = c.body;
+      const lat = number(b.lat, -90, 90);
+      const lon = number(b.lon, -180, 180);
+      const radius = Math.round(number(b.radius, 50, 50_000));
+      const sections = Array.isArray(b.sections) ? [...new Set(b.sections)] : [];
+      if (sections.some((s) => !Object.hasOwn(SECTIONS, s))) throw fail(400, 'Activité inconnue.');
+      let label = String(b.label ?? '').trim().slice(0, 200);
+      let country = String(b.country ?? '').toUpperCase();
+      if (!/^[A-Z]{2}$/.test(country) || !label) {
+        const p = await outside(places.at(lat, lon));
+        label ||= p?.label ?? `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+        country = p?.country ?? '';
+      }
+      return searches.create({ label, lat, lon, country, radius, sections });
+    },
+    'GET recherches/:id': (c) => c.search,
+    'DELETE recherches/:id': (c) => (searches.remove(c.search.id), { ok: true }),
+    'POST recherches/:id/relancer': (c) => searches.again(c.search.id),
+    'GET recherches/:id/entreprises': (c) => searches.companies(c.search.id),
+    'GET recherches/:id/export.csv': (c) => {
+      const g = (k) => c.query.get(k) ?? '';
+      const list = filter(searches.companies(c.search.id), { q: g('q'), section: g('section'), contact: g('contact'), staff: g('staff'), optout: g('optout') });
+      const slug = c.search.label.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50).toLowerCase() || 'liste';
+      c.res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      c.res.setHeader('Content-Disposition', `attachment; filename="entreprises-${slug}.csv"`);
+      return Buffer.from(toCsv(list));
+    },
+  };
+  const open = new Set(['GET etat', 'POST installation', 'POST connexion']);
+
+  function enter(c, token) {
+    c.res.setHeader('Set-Cookie', auth.cookie(c.req, token));
+    return { ok: true };
+  }
+
+  async function api(req, res, url) {
+    const parts = url.pathname.slice(5).split('/');
+    const id = parts[0] === 'recherches' && parts[1];
+    const name = `${req.method} ${id ? ['recherches', ':id', ...parts.slice(2)].join('/') : parts.join('/')}`;
+    if (!Object.hasOwn(routes, name)) throw fail(404, 'Adresse inconnue.');
+    if (req.method !== 'GET') sameSite(req);
+    if (!open.has(name) && !auth.check(req)) throw fail(401, 'Connectez-vous.');
+    const c = { req, res, query: url.searchParams, client: client(req) };
+    if (id) {
+      c.search = /^\d{1,15}$/.test(id) && searches.get(Number(id));
+      if (!c.search) throw fail(404, 'Cette recherche n’existe plus.');
+    }
+    if (req.method === 'POST') c.body = await json(req);
+    const out = await routes[name](c);
+    if (Buffer.isBuffer(out)) return send(req, res, 200, out);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return send(req, res, 200, Buffer.from(JSON.stringify(out ?? null)));
+  }
+
+  return http.createServer(async (req, res) => {
+    for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
+    try {
+      const url = new URL(req.url, 'http://local');
+      if (url.pathname === '/sante') return res.end('ok');
+      if (url.pathname.startsWith('/api/')) {
+        res.setHeader('Cache-Control', 'no-store');
+        return await api(req, res, url);
+      }
+      const file = files.get(url.pathname === '/' ? '/index.html' : url.pathname);
+      if (!file || !['GET', 'HEAD'].includes(req.method)) throw fail(404, 'Page introuvable.');
+      res.setHeader('Content-Type', file.type);
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('ETag', `"${version}"`);
+      if (req.headers['if-none-match'] === `"${version}"`) return res.writeHead(304).end();
+      return await send(req, res, 200, file.data);
+    } catch (e) {
+      if (!e.status) log.error(e);
+      if (res.headersSent) return res.destroy();
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.writeHead(e.status ?? 500).end(JSON.stringify({ error: e.status ? e.message : 'Erreur interne. Consultez les journaux.' }));
+    }
+  });
+}
+
+async function send(req, res, status, data) {
+  if (data.length > 1400 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '') && !/png/.test(res.getHeader('Content-Type'))) {
+    data = await zip(data, { level: 5 });
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+  }
+  res.writeHead(status, { 'Content-Length': data.length });
+  res.end(req.method === 'HEAD' ? undefined : data);
+}
+
+function load(root) {
+  const out = new Map();
+  for (const f of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const type = TYPES[path.extname(f.name)];
+    if (!f.isFile() || !type) continue;
+    const full = path.join(f.parentPath, f.name);
+    out.set('/' + path.relative(root, full).split(path.sep).join('/'), { type, data: fs.readFileSync(full) });
+  }
+  return out;
+}
+
+// Le port n'est ouvert que sur le serveur : la dernière adresse est posée par le proxy.
+const client = (req) => String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() || req.socket.remoteAddress;
+
+/** Refuse une écriture envoyée par un autre site. */
+function sameSite(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') throw fail(403, 'Demande refusée.');
+  if (req.method === 'POST' && !/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw fail(415, 'Format refusé.');
+}
+
+async function json(req) {
+  let raw = '';
+  req.setEncoding('utf8');
+  for await (const p of req) if ((raw += p).length > 20_000) throw fail(413, 'Demande trop longue.');
+  try {
+    const v = JSON.parse(raw || '{}');
+    if (v && typeof v === 'object') return v;
+  } catch {}
+  throw fail(400, 'Demande illisible.');
+}
+
+function number(v, min, max) {
+  const n = v === '' || v === null || v === undefined ? NaN : Number(v);
+  if (!(n >= min && n <= max)) throw fail(400, 'Valeur hors limites.');
+  return n;
+}
+
+const outside = (p) => p.catch((e) => { throw fail(502, `La recherche de lieux ne répond pas (${e.message}).`); });

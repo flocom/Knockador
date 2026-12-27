@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Knockador</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="door" class="door" hidden>
+  <form id="door-form">
+    <img src="icon.svg" alt="" width="56" height="56">
+    <h1>Knockador</h1>
+    <p id="door-text"></p>
+    <label id="door-code">Code d’installation
+      <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+    </label>
+    <label>Mot de passe
+      <input name="password" type="password" required>
+    </label>
+    <p class="error" id="door-error" role="alert"></p>
+    <button class="primary" type="submit"></button>
+  </form>
+</main>
+
+<div id="app" class="app" hidden>
+  <aside class="side">
+    <header>
+      <img src="icon.svg" alt="" width="32" height="32">
+      <h1>Knockador</h1>
+      <button id="logout" class="link" type="button">Se déconnecter</button>
+    </header>
+
+    <form id="search">
+      <div class="field">
+        <label for="place">Autour de</label>
+        <div class="place">
+          <input id="place" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" placeholder="Adresse, ville ou lieu">
+          <button id="locate" type="button" title="Ma position" aria-label="Utiliser ma position">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+          </button>
+          <ul id="suggestions" role="listbox" hidden></ul>
+        </div>
+        <p class="hint">Ou cliquez sur la carte.</p>
+      </div>
+
+      <div class="field">
+        <div class="row"><label for="radius">Rayon</label><output id="radius-text" for="radius"></output></div>
+        <input id="radius" type="range" min="0" max="17" value="6">
+      </div>
+
+      <details class="field">
+        <summary>Activités <span id="sections-text">toutes</span></summary>
+        <div id="sections" class="sections"></div>
+      </details>
+
+      <p class="error" id="search-error" role="alert"></p>
+      <button class="primary" type="submit">Chercher les entreprises</button>
+    </form>
+
+    <section class="history">
+      <h2>Mes recherches</h2>
+      <ul id="history"></ul>
+    </section>
+    <footer id="version"></footer>
+  </aside>
+
+  <div class="stage">
+    <div id="map"></div>
+    <section class="results" id="results" hidden>
+      <header>
+        <div>
+          <h2 id="title"></h2>
+          <p id="count" aria-live="polite"></p>
+        </div>
+        <div class="actions">
+          <button id="again" type="button">Actualiser</button>
+          <a id="export" class="button" download>Exporter en CSV</a>
+        </div>
+      </header>
+      <p id="note" class="note" hidden></p>
+      <div class="filters">
+        <input id="f-q" type="search" placeholder="Filtrer : nom, activité, rue, SIRET" aria-label="Filtrer la liste">
+        <select id="f-section" aria-label="Activité"></select>
+        <label><input id="f-contact" type="checkbox"> Avec contact</label>
+        <label><input id="f-staff" type="checkbox"> Avec salariés</label>
+        <label title="Entreprises qui se sont opposées à l’usage commercial de leurs données"><input id="f-optout" type="checkbox"> Inclure celles qui refusent la prospection</label>
+      </div>
+      <div class="table" id="table">
+        <table>
+          <thead><tr><th>Entreprise</th><th>Activité</th><th>Adresse</th><th>Contact</th><th>Salariés</th><th class="num">Distance</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" class="empty" hidden></p>
+        <button id="more" type="button" hidden></button>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

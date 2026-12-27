@@ -1,0 +1,74 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Aucun fichier .env dans le dépôt
+        run: |
+          if git ls-files | grep -E '(^|/)\.env'; then echo "Un fichier .env est présent."; exit 1; fi
+      - run: node --test
+
+  image:
+    runs-on: ubuntu-24.04-arm # machine ARM, comme le serveur
+    timeout-minutes: 15
+    env:
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Démarrage sur une machine vierge, sans fichier .env
+        run: |
+          docker build -t knockador:local .
+          docker compose up -d --no-build --wait --wait-timeout 90
+          docker compose logs | grep "code d’installation"
+          curl -fsS http://127.0.0.1:8790/api/etat | grep '"configured":false'
+          test "$(docker image inspect -f '{{.Architecture}}' knockador:local)" = arm64
+      - name: Les données survivent à un nouveau conteneur
+        run: |
+          code() { docker compose logs --no-log-prefix | grep -o "code d’installation : .*" | tail -1; }
+          before=$(code)
+          docker compose down
+          docker compose up -d --no-build --wait --wait-timeout 90
+          test -n "$before" && test "$before" = "$(code)"
+          docker compose exec -T knockador node launcher/launcher.mjs nouveau-code | grep "Mot de passe effacé"
+      - name: Le fichier pour Traefik est valide
+        run: |
+          APP_HOST=knockador.example.com docker compose -f docker-compose.traefik.yml config -q
+          if docker compose -f docker-compose.traefik.yml config -q; then echo "APP_HOST devrait être exigé."; exit 1; fi
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v # efface le volume de la machine de test
+
+  # Publie une version quand « version » (package.json) augmente sur main.
+  # Les installations la prennent dans les minutes qui suivent.
+  publication:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, image]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    concurrency: publication
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Construire et publier
+        run: |
+          V=$(node scripts/bundle.mjs)
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          if gh release view "v$V" >/dev/null 2>&1; then echo "La version $V est déjà publiée."; exit 0; fi
+          gh release create "v$V" dist/knockador.json.gz dist/version.json --target "$GITHUB_SHA" --title "Knockador $V" --generate-notes --latest

@@ -1,0 +1,9 @@
+/data/
+/dist/
+/.claude/
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+.env*
+.DS_Store
