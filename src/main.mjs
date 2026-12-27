@@ -31,7 +31,8 @@ const { Searches } = await import('./search.mjs');
 const { Registry } = await import('./sources/registry.mjs');
 const { Osm } = await import('./sources/osm.mjs');
 const { Overture } = await import('./sources/overture.mjs');
-const { Bio, Rge } = await import('./sources/labels.mjs');
+const { Bio, Rge, Schools } = await import('./sources/labels.mjs');
+const { Directories } = await import('./sources/directories.mjs');
 const { Places } = await import('./places.mjs');
 const { Updater } = await import('./update.mjs');
 
@@ -39,7 +40,8 @@ const { Updater } = await import('./update.mjs');
 const agent = env.KNOCKADOR_AGENT || `Knockador/${version} (+https://github.com/flocom/Knockador)`;
 const searches = new Searches({
   db, agent, registry: new Registry({ agent }), osm: new Osm({ agent }),
-  overture: new Overture({ agent, cache: path.join(data, 'cache') }), labels: [new Rge({ agent }), new Bio({ agent })],
+  overture: new Overture({ agent, cache: path.join(data, 'cache') }), labels: [new Rge({ agent }), new Bio({ agent }), new Schools({ agent })],
+  directories: new Directories({ agent, cache: path.join(data, 'cache') }),
 });
 const server = createServer({ auth, searches, places: new Places({ agent }), version });
 

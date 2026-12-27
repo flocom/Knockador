@@ -44,3 +44,17 @@ export class Bio {
     return out;
   }
 }
+
+/** Écoles, collèges et lycées, privés compris (Éducation nationale). */
+export class Schools {
+  constructor({ base = 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-annuaire-education', agent, wait } = {}) {
+    Object.assign(this, { base, agent, wait });
+  }
+
+  async contacts({ lat, lon, radius, sections = [], signal }) {
+    if (sections.length && !sections.includes('P')) return [];
+    const where = `within_distance(position,geom'POINT(${lon} ${lat})',${Math.ceil(radius)}m) and mail is not null and siren_siret is not null`;
+    const rows = await getJson(`${this.base}/exports/json?${new URLSearchParams({ select: 'siren_siret,mail,telephone,web', where })}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
+    return rows.map((r) => ({ siret: String(r.siren_siret), phones: [r.telephone], emails: [r.mail], urls: [r.web] }));
+  }
+}

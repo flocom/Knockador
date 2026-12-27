@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import dns from 'node:dns';
 import http from 'node:http';
 import test from 'node:test';
-import { extract, forbidden, isPublic, read, visit } from '../src/web.mjs';
+import { discover, extract, forbidden, guesses, isPublic, proves, read, visit } from '../src/web.mjs';
 
 async function site(t, pages) {
   const hits = [];
@@ -55,7 +55,7 @@ test('lecture d’une page : contacts gardés, pièges écartés', () => {
   assert.deepEqual(x.emails, ['bonjour@cafe-ole.fr', 'resa@cafe-ole.fr', 'ole35@gmail.com']);
   assert.deepEqual(x.phones, ['+33 2 99 00 00 01']);
   assert.deepEqual(x.urls, ['https://www.facebook.com/cafeole']);
-  assert.deepEqual(x.pages, { contact: 'https://www.cafe-ole.fr/nous-contacter', legal: 'https://www.cafe-ole.fr/ml' });
+  assert.deepEqual(x.pages, { contact: 'https://www.cafe-ole.fr/nous-contacter', legal: 'https://www.cafe-ole.fr/ml', more: [] });
 });
 
 test('mentions légales : ni le téléphone ni l’adresse de l’hébergeur', () => {
@@ -83,4 +83,47 @@ test('visite : un site qui refuse les robots n’est pas lu', async (t) => {
 test('visite : une page trop lourde est abandonnée', async (t) => {
   const s = await site(t, { '/': 'x'.repeat(2_000_000) });
   await assert.rejects(visit(s.url, s.options), /trop lourde/);
+});
+
+test('visite : sans e-mail, d’autres pages sont lues, puis on s’arrête', async (t) => {
+  const s = await site(t, { '/': '<a href="/a-propos">À propos</a><a href="/nous-rejoindre">Nous rejoindre</a>', '/politique-de-confidentialite': 'dpo@cafe-ole.test bonjour@cafe-ole.test', '/conditions-generales-de-vente': 'x' });
+  assert.deepEqual((await visit(s.url, s.options)).emails, ['bonjour@cafe-ole.test']);
+  assert.deepEqual(s.hits, ['/robots.txt', '/', '/a-propos', '/sitemap.xml', '/contact', '/mentions-legales', '/politique-de-confidentialite']);
+});
+
+const CAFE = { name: 'SARL Café Olé', aka: '', phones: ['+33299000001'], siret: '12345678900012', address: '4 rue de Dinan', postcode: '35400', city: 'Saint-Malo' };
+
+test('noms de domaine évidents', () => {
+  assert.deepEqual(guesses(CAFE, 'FR'), ['cafeole.fr', 'cafeole.com', 'cafe-ole.fr', 'cafe-ole.com', 'cafe-ole-saint-malo.fr', 'cafe-ole-saint-malo.com', 'cafeolesaintmalo.fr', 'cafeolesaintmalo.com']);
+  assert.deepEqual(guesses({ name: 'Zed & Co', city: '' }, 'GB'), ['zedetco.co.uk', 'zedetco.com', 'zed-et-co.co.uk', 'zed-et-co.com']);
+  assert.deepEqual(guesses({ name: 'SCI', city: 'X' }, 'FR'), []);
+  assert.deepEqual(guesses({ ...CAFE, aka: 'Autre', unsure: true }, 'FR')[0], 'cafeole.fr');
+});
+
+test('preuve : téléphone, SIREN ou adresse, jamais la ville seule', () => {
+  const ok = (text, phones = []) => proves(CAFE, text, phones, 'FR');
+  assert.ok(ok('', ['02 99 00 00 01']));
+  assert.ok(ok('RCS Saint-Malo 123 456 789'));
+  assert.ok(ok('SIRET : 12345678900012'));
+  assert.ok(ok('4, Rue de DINAN – 35400 Saint-Malo'));
+  for (const no of ['Café Olé, 35400 Saint-Malo', 'rue de Dinan, 22000', 'réf 1234567891', '02 99 00 00 02']) assert.ok(!ok(no, ['02 99 00 00 02']), no);
+  assert.ok(!proves({ ...CAFE, address: '1 rue de Saint-Malo' }, 'rue de Saint-Malo 35400 Saint-Malo', [], 'FR'));
+});
+
+test('recherche du site : seulement avec une preuve', async (t) => {
+  const s = await site(t, { '/': '<a href="/ml">Mentions légales</a>contact@cafe-ole.test', '/ml': 'RCS 123 456 789' });
+  const options = { ...s.options, country: 'FR', known: async (h) => h === 'cafe-ole.fr', origin: () => [s.url] };
+  const r = await discover(CAFE, options);
+  assert.deepEqual([r.site, r.emails], [s.url, ['contact@cafe-ole.test']]);
+  assert.equal(await discover({ ...CAFE, siret: '99999999900012' }, options), null);
+  assert.equal(await discover(CAFE, { ...options, known: async () => false }), null);
+});
+
+test('visite : une page piégée ne bloque pas le serveur', async (t) => {
+  for (const [name, body] of Object.entries({ '/': '<a data-user="x" '.repeat(80_000), '/robots.txt': `User-agent: *\nDisallow: /${'*a'.repeat(90)}$` })) {
+    const s = await site(t, { '/': '<a href="/contact/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab">Contact</a>', [name]: name === '/' ? body : { type: 'text/plain', body } });
+    const start = Date.now();
+    await visit(s.url, s.options).catch((e) => assert.equal(e.code, 'ERR_SCRIPT_EXECUTION_TIMEOUT'));
+    assert.ok(Date.now() - start < 5000, name);
+  }
 });

@@ -31,7 +31,7 @@ const EN = {
   'Aucune entreprise ne correspond à ces filtres.': 'No business matches these filters.', 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.': 'No business found. Increase the radius or choose other sectors.',
   'Page de contact': 'Contact page', 'Voir sur Google Maps': 'View on Google Maps', 'À vérifier : « {name} » à la même adresse': 'To check: “{name}” at the same address', 'Aussi connue comme « {name} »': 'Also known as “{name}”',
   'Refuse la prospection': 'Opted out of marketing', 'Son site n’existe plus': 'Its website is gone',
-  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, © OpenStreetMap, Overture Maps': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, © OpenStreetMap, Overture Maps',
+  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps',
   // Erreurs
   'Knockador ne répond pas. Vérifiez votre connexion.': 'Knockador is not responding. Check your connection.', 'Erreur {n}': 'Error {n}', 'Erreur interne. Consultez les journaux.': 'Internal error. Check the logs.',
   'Activité inconnue.': 'Unknown sector.', 'Adresse inconnue.': 'Unknown address.', 'Cette recherche n’existe plus.': 'This search no longer exists.', 'Page introuvable.': 'Page not found.', 'Demande refusée.': 'Request denied.',
@@ -40,6 +40,8 @@ const EN = {
   'La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.': 'The contact search was interrupted by a restart. Refresh to finish it.',
   'Recherche interrompue par un redémarrage. Relancez-la.': 'The search was interrupted by a restart. Run it again.', 'La recherche a échoué : {e}. Relancez-la dans quelques minutes.': 'The search failed: {e}. Run it again in a few minutes.',
   '{n} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.': '{n} websites further away were not visited. Reduce the radius to read them.',
+  'Le site de {n} entreprises plus éloignées n’a pas été cherché : réduisez le rayon pour l’avoir.': 'The websites of {n} businesses further away were not searched for. Reduce the radius to get them.',
+  'Des annuaires professionnels se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.': 'Some professional directories are still downloading. Refresh in a few minutes to get more emails.',
   'Sans réponse : {sources}. La liste est moins complète, actualisez plus tard.': 'No response from: {sources}. The list is less complete, refresh later.', 'registre français': 'French register',
   'Zone trop dense : la liste est incomplète. Réduisez le rayon ou choisissez une activité.': 'This area is too dense, so the list is incomplete. Reduce the radius or choose a sector.', 'Seules les {n} plus proches sont gardées.': 'Only the {n} closest are kept.',
   // Export

@@ -148,6 +148,7 @@ test('contacts : sites visités une seule fois, enseignes nationales évitées, 
         return { emails: ['info@a.fr'], phones: ['+33299000001'], urls: ['https://instagram.com/a'], form: 'https://a.fr/contact' };
       },
       gone: async (h) => h === 'mort.fr',
+      discover: async () => null,
     },
   });
   const { id } = s.create(place('CA'));
@@ -160,6 +161,23 @@ test('contacts : sites visités une seule fois, enseignes nationales évitées, 
   s.again(id);
   await until(() => s.idle);
   assert.equal(seen.length, 4); // seul le site en panne est retenté
+});
+
+test('contacts : le site des commerces sans site est cherché, une seule fois, et pas pour les refus de prospection', async () => {
+  const asked = [];
+  const s = new Searches({
+    db: openDb(':memory:'), log: quiet, registry: null, overture: source([]),
+    osm: source([row('trouve', { name: 'Trouvé', sources: ['osm'] }), row('rate', { name: 'Raté bis', sources: ['osm'] }), row('registre', { name: 'Sans activité' }), row('refus', { name: 'Refus', optout: true, sources: ['osm'] }), row('complet', { name: 'Complet', emails: ['a@b.fr'], sources: ['osm'] })]),
+    web: { visit: async () => null, gone: async () => false, discover: async (c) => (asked.push(c.name), c.key === 'trouve' ? { site: 'https://trouve.fr/', emails: ['ici@trouve.fr'], phones: [], urls: [], form: '' } : null) },
+  });
+  const { id } = s.create(place('CA'));
+  await until(() => s.idle);
+  const c = s.companies(id).find((x) => x.key === 'trouve');
+  assert.deepEqual([c.website, c.emails], ['https://trouve.fr/', ['ici@trouve.fr']]);
+  assert.deepEqual(asked.sort(), ['Raté bis', 'Trouvé']);
+  s.again(id);
+  await until(() => s.idle);
+  assert.equal(asked.length, 2);
 });
 
 test('recherche : supprimer pendant la lecture arrête tout et libère la file', async () => {

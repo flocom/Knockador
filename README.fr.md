@@ -18,9 +18,13 @@ navigateur ; un menu permet d'en changer.
 ## D'où viennent les contacts
 
 1. Overture Maps et OpenStreetMap, dans le monde entier.
-2. En France, les annuaires officiels des artisans RGE (ADEME) et des professionnels bio (Agence Bio).
-3. Les sites des entreprises : Knockador lit l'accueil, la page de contact et les mentions légales quand il manque un
-   téléphone ou un e-mail. La liste est utilisable pendant ce temps.
+2. En France, les annuaires officiels : artisans RGE (ADEME), professionnels bio (Agence Bio), professionnels de santé,
+   diagnostiqueurs immobiliers et écoles. Ils donnent des e-mails même sans site. Deux d'entre eux se téléchargent une fois
+   par mois (environ 200 Mo) ; seules les lignes avec un e-mail sont gardées (environ 8 Mo).
+3. Les sites des entreprises : Knockador lit l'accueil, la page de contact, les mentions légales, puis d'autres pages
+   probables quand il manque un téléphone ou un e-mail. Il comprend WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, les
+   sites en JavaScript et les façons courantes d'écrire une adresse dans le code. Si aucun site n'est connu, il en cherche un
+   et ne le garde que si le téléphone, le SIREN ou l'adresse correspond. La liste est utilisable pendant ce temps.
 
 Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours et ne lit pas les sites des grandes enseignes,
 dont les contacts ne sont pas ceux du commerce local.
@@ -104,6 +108,9 @@ npm start
 [API Recherche d'entreprises](https://recherche-entreprises.api.gouv.fr/) (Licence Ouverte),
 [liste des entreprises RGE](https://data.ademe.fr/datasets/liste-des-entreprises-rge-2) et
 [annuaire de l'Agence Bio](https://opendata.agencebio.org/) (données publiques),
+[Annuaire Santé](https://www.data.gouv.fr/datasets/annuaire-sante-extractions-des-donnees-en-libre-acces-des-professionnels-intervenant-dans-le-systeme-de-sante-rpps/),
+[diagnostiqueurs immobiliers](https://www.data.gouv.fr/datasets/annuaire-des-diagnostiqueurs-immobiliers/) et
+[annuaire de l'éducation](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) (Licence Ouverte),
 [Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
 [OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass et Photon (ODbL),
 [Leaflet](https://leafletjs.com/) (BSD-2).

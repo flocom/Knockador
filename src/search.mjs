@@ -3,13 +3,16 @@
 import { add, modern } from './contact.mjs';
 import { tx } from './db.mjs';
 import { bySiret, join } from './merge.mjs';
-import { gone, visit } from './web.mjs';
+import { matcher } from './sources/directories.mjs';
+import { discover, gone, guesses, visit } from './web.mjs';
 
 // Territoires couverts par le registre français.
 const FRANCE = new Set(['FR', 'GP', 'MQ', 'GF', 'RE', 'YT', 'BL', 'MF', 'PM']);
 const MAX_LIST = 60_000;
 const MAX_SITES = 4000;
-const VISITS = 12; // sites lus en même temps, jamais deux pages d'un même site
+const VISITS = 24; // sites lus en même temps, jamais deux pages d'un même site
+const MAX_GUESS = 3000; // entreprises sans site connu dont on cherche le site
+const GUESSES = 24;
 const SITE_LIFE = 30 * 24 * 3600_000;
 const SHARED = 5; // au-delà, le site est celui d'une enseigne nationale : ses contacts ne sont pas ceux du lieu
 const SURE = 0.5; // confiance minimale d'Overture pour un lieu qu'aucune autre source ne connaît
@@ -18,8 +21,8 @@ export class Searches {
   #queue = [];
   #running = null; // { id, stop, count, ratio }
 
-  constructor({ db, registry, osm, overture, labels = [], agent, log = console, web = { visit, gone } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
   }
@@ -94,7 +97,9 @@ export class Searches {
         this.db.prepare("UPDATE searches SET status='contacts', message=?, total=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), list.length, Date.now(), id);
       });
       Object.assign(run, { count: 0, ratio: 0 });
-      const missed = await this.#contacts(id, list, run);
+      const { missed, unsought, late } = await this.#contacts(id, list, run);
+      if (late) notes.push(['Des annuaires professionnels se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.']);
+      if (unsought) notes.push(['Le site de {n} entreprises plus éloignées n’a pas été cherché : réduisez le rayon pour l’avoir.', { n: unsought }]);
       if (missed) notes.push(['{n} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.', { n: missed }]);
       this.db.prepare("UPDATE searches SET status='fini', message=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), Date.now(), id);
     } catch (e) {
@@ -143,7 +148,7 @@ export class Searches {
     return { list, notes };
   }
 
-  /** Visite les sites des entreprises sans e-mail ou sans téléphone. Rend le nombre de sites laissés de côté. */
+  /** Visite les sites connus, puis cherche celui des entreprises qui n'en ont pas. Rend ce qui a été laissé de côté. */
   async #contacts(id, list, run) {
     const { signal } = run.stop;
     const country = this.get(id).country;
@@ -157,30 +162,65 @@ export class Searches {
     const todo = [...hosts].filter(([, all]) => all.length <= SHARED && all.some((c) => !c.emails.length || !c.phones.length));
     const missed = Math.max(0, todo.length - MAX_SITES);
     todo.length = Math.min(todo.length, MAX_SITES);
-    const total = todo.length;
+    // Au registre seul, la plupart sont des sociétés sans activité publique : on ne cherche que celles qui ont une enseigne ou des salariés.
+    const seek = list.filter((c) => !c.website && !c.oldSite && !c.emails.length && !c.optout && (c.sources.join() !== 'registre' || c.aka || (c.headcount && c.headcount !== 'Aucun salarié')) && guesses(c, country).length);
+    const unsought = Math.max(0, seek.length - MAX_GUESS);
+    seek.length = Math.min(seek.length, MAX_GUESS);
+    const total = todo.length + seek.length;
     let done = 0;
     const save = this.db.prepare('UPDATE companies SET data=? WHERE search_id=? AND key=?');
     const known = this.db.prepare('SELECT data FROM sites WHERE host=? AND at>?');
     const keep = this.db.prepare('INSERT OR REPLACE INTO sites VALUES(?,?,?)');
-    const work = async () => {
-      for (let job; (job = todo.shift()); ) {
+    const write = (c) => {
+      const { names, ...data } = c;
+      save.run(JSON.stringify(data), id, c.key);
+    };
+    const step = () => {
+      done++;
+      Object.assign(run, { count: done, total, ratio: done / total });
+    };
+    const read = async () => {
+      for (let job; (job = todo.shift()); step()) {
         const [host, all] = job;
-        const old = known.get(host, Date.now() - SITE_LIFE);
-        const found = old ? JSON.parse(old.data) : await this.#site(all[0].website, host, country, signal);
+        const old = JSON.parse(known.get(host, Date.now() - SITE_LIFE)?.data ?? 'null');
+        const fresh = old && (old.deep || old.dead || old.emails.length); // avant la 1.4, moins de pages étaient lues
+        const found = fresh ? old : await this.#site(all[0].website, host, country, signal);
         signal.throwIfAborted();
-        if (!old && found) keep.run(host, Date.now(), JSON.stringify(found));
+        if (!fresh && found) keep.run(host, Date.now(), JSON.stringify(found));
         for (const c of found ? all : []) {
           if (found.dead) Object.assign(c, { oldSite: c.website, website: '' });
           else if (!add(c, found, country)) continue;
-          const { names, ...data } = c;
-          save.run(JSON.stringify(data), id, c.key);
+          write(c);
         }
-        done++;
-        Object.assign(run, { count: done, total, ratio: done / total });
       }
     };
-    await Promise.all(Array.from({ length: VISITS }, work));
-    return missed;
+    const find = async () => {
+      for (let c; (c = seek.shift()); step()) {
+        if (c.emails.length) continue;
+        const key = `?${guesses(c, country)[0]}|${c.postcode}|${c.address}`;
+        const old = known.get(key, Date.now() - SITE_LIFE);
+        const found = old ? JSON.parse(old.data) : await this.web.discover(c, { agent: this.agent, signal, country });
+        signal.throwIfAborted();
+        if (!old) keep.run(key, Date.now(), JSON.stringify(found));
+        if (found && add(c, { ...found, urls: [found.site, ...found.urls] }, country)) write(c);
+      }
+    };
+    const { country: land, sections } = this.get(id);
+    const lacking = (c) => !c.emails.length;
+    const official = this.directories && FRANCE.has(land)
+      ? this.directories.contacts({ postcodes: new Set(list.filter(lacking).map((c) => c.postcode)), sections, signal }).catch((e) => {
+        signal.throwIfAborted();
+        this.log.error(`Annuaires : ${e.message}`);
+        return { rows: [], late: false };
+      })
+      : Promise.resolve({ rows: [], late: false });
+    official.catch(() => {}); // une recherche supprimée s'arrête d'abord ici
+    await Promise.all(Array.from({ length: VISITS }, read));
+    const { rows, late } = await official;
+    const match = matcher(rows);
+    for (const c of rows.length ? list.filter(lacking) : []) if (add(c, { emails: match(c) }, land)) write(c);
+    await Promise.all(Array.from({ length: GUESSES }, find));
+    return { missed, unsought, late };
   }
 
   /** null : site injoignable pour l'instant, à retenter une autre fois. */

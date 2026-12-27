@@ -59,7 +59,7 @@ flowchart LR
   R[French company register] --> L
   O[Overture Maps] --> L
   M[OpenStreetMap] --> L
-  A[French RGE and organic directories] --> L
+  A[French official directories] --> L
   L --> W[Company websites]
   W --> C[Phones, emails, social profiles]
   L --> C
@@ -68,11 +68,15 @@ flowchart LR
 
 1. **It builds the list** from several open databases and merges the entries that describe the same business, by
    company number, name, phone number or street address.
-2. **It fills in missing contacts** by reading the company's own website: home page, contact page and legal notice. You can
+2. **It fills in missing contacts** by reading the company's own website: home page, contact page, legal notice, then
+   other likely pages. It understands WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, JavaScript sites and the usual ways
+   of writing an address in code. When no website is known, it looks for one and keeps it only if the phone number, company
+   number or street address matches. You can
    already use the list while this runs.
 3. **It flags what is uncertain.** A contact found at the same address under another name is marked "To check".
 
-Large open datasets are not downloaded. Knockador reads only the few megabytes that cover your area.
+Knockador reads only the few megabytes of map data that cover your area. For searches in France, it also downloads two
+national directories once a month (about 200 MB) and keeps only the lines that have an email (about 8 MB).
 
 ## Quick start
 
@@ -134,7 +138,7 @@ and sole traders who publish no contact details.
 ## Privacy and responsible use
 
 - In France, companies that object to commercial use of their data are hidden from the list and the export by default.
-- Knockador follows `robots.txt`, identifies itself, reads at most four pages per site, and does not read a site again for
+- Knockador follows `robots.txt`, identifies itself, reads at most about fifteen pages per site, and does not read a site again for
   30 days.
 - Some entries are sole traders, so their details are personal data. If you contact people in the European Union, GDPR
   and local rules on cold calling and email apply to you.
@@ -162,8 +166,14 @@ directories. Coverage elsewhere depends on how well the area is described in the
 
 ### Where do the phone numbers and emails come from?
 
-From Overture Maps, OpenStreetMap, the French directories of certified renovation contractors (RGE) and organic businesses,
-and the companies' own websites. Knockador does not guess email addresses.
+From Overture Maps, OpenStreetMap, the companies' own websites and, in France, official directories: renovation contractors
+(RGE), organic businesses, health professionals, property inspectors and schools. Knockador never invents an address such as
+contact@company.com.
+
+### Can it find the email of a business that has no website?
+
+Sometimes. Open databases and official French directories publish emails for businesses without a website, and Knockador uses
+them. Many small companies publish no email anywhere, and those stay without one.
 
 ### Can I export the leads to Excel or a CRM?
 
@@ -207,6 +217,9 @@ and every installation picks it up.
 | [Recherche d'entreprises](https://recherche-entreprises.api.gouv.fr/) | Official French company register | Licence Ouverte |
 | [RGE companies, ADEME](https://data.ademe.fr/datasets/liste-des-entreprises-rge-2) | Certified renovation contractors in France | Licence Ouverte |
 | [Agence Bio](https://opendata.agencebio.org/) | Organic businesses in France | French open data |
+| [Annuaire Santé](https://www.data.gouv.fr/datasets/annuaire-sante-extractions-des-donnees-en-libre-acces-des-professionnels-intervenant-dans-le-systeme-de-sante-rpps/) | Health professionals in France | Licence Ouverte |
+| [Property inspectors directory](https://www.data.gouv.fr/datasets/annuaire-des-diagnostiqueurs-immobiliers/) | Certified property inspectors in France | Licence Ouverte |
+| [Education directory](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) | Schools in France | Licence Ouverte |
 
 English names of French activity codes come from the [NACE Rev. 2 classification](https://ec.europa.eu/eurostat/web/nace) (Eurostat).
 The map uses [Leaflet](https://leafletjs.com/) (BSD-2-Clause).

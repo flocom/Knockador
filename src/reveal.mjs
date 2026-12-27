@@ -1,0 +1,103 @@
+// Adresses e-mail qu'un visiteur voit à l'écran mais que la page écrit autrement, selon la technologie du site.
+const HEX = /^[0-9a-f]+$/i;
+const rot13 = (s) => s.replace(/[a-z]/gi, (c) => String.fromCharCode(c.charCodeAt(0) + (c.toLowerCase() < 'n' ? 13 : -13)));
+
+/** Cloudflare : le premier octet masque les suivants. */
+function cloudflare(hex) {
+  if (!HEX.test(hex) || hex.length < 8 || hex.length > 400 || hex.length % 2) return '';
+  const b = Buffer.from(hex, 'hex');
+  return Buffer.from(b.subarray(1).map((x) => x ^ b[0])).toString('utf8');
+}
+
+/** TYPO3 : lettres décalées d'un nombre fixe, dans trois plages. */
+function typo3(s, by) {
+  return s.replace(/[\s\S]/g, (c) => {
+    const n = c.charCodeAt(0);
+    for (const [from, to] of [[0x2b, 0x3a], [0x40, 0x5a], [0x61, 0x7a]]) {
+      if (n < from || n > to) continue;
+      const size = to - from + 1;
+      return String.fromCharCode(from + ((((n - from + by) % size) + size) % size));
+    }
+    return c;
+  });
+}
+
+const base64 = (s) => {
+  const t = Buffer.from(s, 'base64').toString('utf8');
+  return /^[\x20-\x7e]{5,300}$/.test(t) ? t : '';
+};
+
+/** Les adresses cachées d'une page, en clair. « decode » traduit les entités HTML. */
+export function reveal(html, decode) {
+  const out = [];
+  const each = (re, f, from = html) => {
+    let n = 0;
+    for (const m of from.matchAll(re)) {
+      if (++n > 200) break;
+      out.push(f(m));
+    }
+  };
+  // Cloudflare
+  each(/(?:data-cfemail\s*=\s*["']?|\/cdn-cgi\/l\/email-protection#)([0-9a-f]{8,400})/gi, (m) => cloudflare(m[1]));
+  // TYPO3, ancienne et nouvelle écriture
+  each(/(?:UnCryptMailto\((?:'|"|%27|&#0?39;|&quot;)|data-mailto-token\s*=\s*["'])([^"'<>\s)]{8,300}?)(?=["')&]|%27)/gi, (m) => {
+    const s = decode(m[1]);
+    for (let by = -26; by <= 26; by++) if (typo3(s, by).startsWith('mailto:')) return typo3(s, by).slice(7);
+    return '';
+  });
+  // WordPress (Email Encoder, Email Address Encoder…) : ROT13, base64
+  each(/data-enc-email\s*=\s*["']([^"']{5,200})["']/gi, (m) => rot13(decode(m[1]).replace(/\[at\]/gi, '@')));
+  each(/znvygb:([^"'<>\s?\\]{5,200})/gi, (m) => rot13(decode(m[1])));
+  each(/\b(bWFpbHRv[A-Za-z0-9+/]{8,300}={0,2})/g, (m) => base64(m[1]).replace(/^mailto:/i, ''));
+  each(/(?:data-[a-z-]*(?:mail|contact)[a-z-]*|data-(?:href|link|encoded))\s*=\s*["']([A-Za-z0-9+/]{12,300}={0,2})["']|\batob\(\s*["']([A-Za-z0-9+/]{12,300}={0,2})["']/gi, (m) => base64(m[1] ?? m[2]));
+  // Adresse coupée en deux attributs
+  each(/<[a-z][^>]{0,600}?\bdata-(?:user|name|login|local|account|part1|before|u)\s*=\s*["']([\w.+-]{1,64})["'][^>]{0,300}?\bdata-(?:domain|host|website|part2|after|d)\s*=\s*["']@?([a-z0-9.-]+\.[a-z]{2,24})["']/gi, (m) => `${m[1]}@${m[2]}`);
+
+  for (const [, raw] of [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].slice(0, 80)) out.push(...scripts(raw, decode));
+
+  const text = decode(html.replace(/<(script|style|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' '));
+  // « info [at] exemple [point] fr », « info (arobase) exemple.fr »
+  each(/([a-z0-9][\w.+-]{0,63})\s*[[({<]\s*(?:at|arobase?|arrobas[ae]?|@|chez|a)\s*[\])}>]\s*([a-z0-9-]+(?:\s*(?:\.|[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>])\s*[a-z0-9-]+){1,3})/gi, (m) => `${m[1]}@${m[2].replace(/\s*[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>]\s*/gi, '.').replace(/\s/g, '')}`, text);
+  // Texte écrit à l'envers et retourné par le style
+  if (/bidi-override|direction\s*:\s*rtl/i.test(html)) each(/[a-z]{2,24}\.[a-z0-9.-]+@[a-z0-9._+-]+/gi, (m) => [...m[0]].reverse().join(''), text);
+  return out.filter((s) => s.includes('@') || /\[at\]/i.test(s)).map((s) => s.replace(/\s*\[at\]\s*/i, '@').replace(/\s*\[dot\]\s*/gi, '.').trim());
+}
+
+/** Adresses d'un script : données d'un site construit en JavaScript, ou morceaux recollés (Joomla…). */
+export function scripts(code, decode) {
+  const out = [];
+  if (!/@|&#(?:64|x40);|\\u0040|\\x40|%40|fromCharCode/i.test(code)) return out;
+  const s = decode(code.replace(/\\u0040|\\x40/gi, '@').replace(/\\u002e|\\x2e/gi, '.').replace(/\\(["'/])/g, '$1'))
+    .replace(/String\.fromCharCode\(([\d,\s]{1,600})\)/g, (all, n) => `'${String.fromCharCode(...n.split(',').map(Number).filter((x) => x > 31 && x < 127))}'`)
+    .replace(/["']\s*\+\s*["']/g, '');
+  for (const m of s.matchAll(/["']?[\w-]*e-?mail[\w-]*["']?\s*[:=]\s*["']([^"'\s<>]{5,120}@?[^"'\s<>]*)["']/gi)) out.push(m[1]);
+  for (const m of s.matchAll(/mailto:([^"'\s<>?\\]{5,120})/gi)) out.push(m[1]);
+  // Joomla : addy = 'info@'; addy = addy + 'exemple.fr';
+  for (const m of s.matchAll(/(\w+)\s*=\s*["']([\w.+-]+@)["']\s*;\s*\1\s*=\s*\1\s*\+\s*["']([a-z0-9.-]+)["']/gi)) out.push(m[2] + m[3]);
+  return out.slice(0, 60);
+}
+
+/** Pages où chaque technologie range les coordonnées. */
+const PLACES = [
+  [/cdn\.shopify\.com|shopify\.theme/i, ['/policies/contact-information', '/policies/legal-notice', '/pages/contact', '/policies/privacy-policy', '/policies/refund-policy', '/policies/terms-of-service']],
+  [/prestashop/i, ['/nous-contacter', '/contact-us', '/content/2-mentions-legales', '/content/3-conditions-utilisation']],
+  [/jimdo/i, ['/about/', '/contact/', '/contact-1/', '/j/privacy']],
+  [/\/media\/(system|jui)\/|joomla/i, ['/index.php/contact', '/index.php?option=com_contact&view=categories', '/index.php/mentions-legales']],
+  [/drupal/i, ['/contact', '/mentions-legales', '/fr/contact']],
+  [/magento|mage\/cookies/i, ['/contact', '/privacy-policy-cookie-restriction-mode']],
+  [/typo3/i, ['/contact', '/impressum', '/fr/contact']],
+  [/e-monsite/i, ['/contact/', '/pages/mentions-legales.html', '/about/']],
+  [/wixstatic|wix\.com|webflow|squarespace|weebly|framer/i, ['/contact', '/contact-us', '/contact-1', '/mentions-legales', '/a-propos', '/about']],
+];
+export const places = (html) => PLACES.filter(([re]) => re.test(html)).flatMap(([, list]) => list);
+
+/** WordPress : ses pages publiques qui contiennent un lien e-mail, en une seule demande. */
+export const wordpress = (html) => (/\/wp-(content|includes|json)\//i.test(html) ? html.match(/<link[^>]+rel=["']https:\/\/api\.w\.org\/["'][^>]+href=["']([^"']+)/i)?.[1] || '/wp-json/' : '');
+export const wordpressPages = (json) => {
+  try {
+    const list = JSON.parse(json);
+    return Array.isArray(list) ? list.map((p) => String(p?.content?.rendered ?? '')).join('\n') : '';
+  } catch {
+    return '';
+  }
+};
