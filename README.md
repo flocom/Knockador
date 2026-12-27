@@ -1,89 +1,193 @@
-# Knockador
+<p align="center"><img src="public/icon.svg" alt="Knockador logo" width="96"></p>
 
-Knockador liste les entreprises autour d'un lieu, dans le rayon de votre choix (de 100 m à 50 km), et cherche comment
-les contacter : téléphone, e-mail, site, réseaux sociaux, page de contact. Les résultats s'affichent sur une carte et dans
-une liste à filtrer, puis s'exportent en CSV pour Excel.
+<h1 align="center">Knockador</h1>
 
-- **Avec ou sans site web.** Un filtre montre les entreprises sans site, y compris celles dont le site a disparu.
-- **En France** : toutes les entreprises ouvertes du registre officiel, avec activité, adresse, SIRET et effectif.
-- **Partout dans le monde** : les lieux connus d'Overture Maps et d'OpenStreetMap.
+<p align="center"><strong>Self-hosted local business finder: list the companies within a radius of any place, with their phone numbers, emails and websites.</strong></p>
 
-Aucune clé d'API et aucun fichier `.env` ne sont nécessaires.
+<p align="center">
+<a href="https://github.com/flocom/Knockador/actions/workflows/ci.yml"><img src="https://github.com/flocom/Knockador/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+<a href="https://github.com/flocom/Knockador/releases/latest"><img src="https://img.shields.io/github/v/release/flocom/Knockador" alt="Latest release"></a>
+<img src="https://img.shields.io/badge/Docker-linux%2Farm64-2496ED" alt="Docker image for linux/arm64">
+<img src="https://img.shields.io/badge/API%20key-none-1d4a3e" alt="No API key required">
+</p>
 
-## D'où viennent les contacts
+<p align="center">English · <a href="README.fr.md">Français</a></p>
 
-1. Overture Maps et OpenStreetMap, dans le monde entier.
-2. En France, les annuaires officiels des artisans RGE (ADEME) et des professionnels bio (Agence Bio).
-3. Les sites des entreprises : Knockador lit l'accueil, la page de contact et les mentions légales quand il manque un
-   téléphone ou un e-mail. La liste est utilisable pendant ce temps.
+**Knockador is a self-hosted lead generation tool that finds local businesses around an address and collects
+the ways to contact them.** Pick a place anywhere in the world and a radius from 100 m to 50 km. You get a map and a
+filterable list with phone numbers, emails, websites, social profiles and contact pages, ready to export to CSV. It
+uses open data, needs no API key and runs in a single Docker container on your own ARM server.
 
-Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours et ne lit pas les sites des grandes enseignes,
-dont les contacts ne sont pas ceux du commerce local.
+![Knockador screenshot: map and list of businesses around Montréal, with phone, email and website filters](docs/screenshot.jpg)
 
-## Installation
+<p align="center"><em>Sample data: the businesses shown are invented. The interface is in French.</em></p>
 
-Il faut un serveur **ARM 64 bits** avec Docker.
+- [What it is for](#what-it-is-for)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Results you can expect](#results-you-can-expect)
+- [Privacy and responsible use](#privacy-and-responsible-use)
+- [FAQ](#faq)
+- [Development](#development)
+- [Data sources](#data-sources)
 
-### Avec Traefik
+## What it is for
 
-Pour un serveur où Traefik tourne déjà sur le réseau `web`, avec un certificat nommé `le`. Copiez
-[`docker-compose.traefik.yml`](docker-compose.traefik.yml) (par exemple dans le Docker Manager de Hostinger) avec une seule
-variable :
+- **Web agencies and freelancers** looking for local businesses that have no website, or whose website is gone.
+- **Sales teams** building a B2B prospect list for one town, street or trade.
+- **Door-to-door and field sales** planning a round by distance from a starting point.
+- **Local market research**: how many restaurants, plumbers or dentists are there within 2 km?
 
+## Features
+
+- **Radius search anywhere.** Type an address or a city, click on the map, or use your current position.
+- **Contact details.** Phone numbers, emails, website, Facebook, Instagram, LinkedIn, WhatsApp and contact page.
+- **Businesses without a website.** One filter shows them. It includes companies whose domain name no longer exists.
+- **Complete company register in France.** Every open establishment in the official register, with SIRET number,
+  activity code, address and headcount.
+- **Trade filters.** 19 sectors, from construction to health, plus free text search.
+- **CSV export.** Opens directly in Excel, LibreOffice or Google Sheets, and can be imported into a CRM.
+- **No API key, no `.env` file.** No Google Maps account, no Redis, no Postgres. SQLite only.
+- **Automatic updates.** New GitHub releases are installed within minutes, with rollback if a version does not start.
+- **Private by default.** One password protects the app. Your searches stay on your server.
+
+## How it works
+
+```mermaid
+flowchart LR
+  P[Place + radius] --> L[Business list]
+  R[French company register] --> L
+  O[Overture Maps] --> L
+  M[OpenStreetMap] --> L
+  A[French RGE and organic directories] --> L
+  L --> W[Company websites]
+  W --> C[Phones, emails, social profiles]
+  L --> C
+  C --> E[Map, filters, CSV export]
 ```
-APP_HOST=knockador.mondomaine.com
-```
 
-### Sans Traefik
+1. **It builds the list** from several open databases and merges the entries that describe the same business, by
+   company number, name, phone number or street address.
+2. **It fills in missing contacts** by reading the company's own website: home page, contact page and legal notice. You can
+   already use the list while this runs.
+3. **It flags what is uncertain.** A contact found at the same address under another name is marked "À vérifier"
+   (to be checked).
+
+Large open datasets are not downloaded. Knockador reads only the few megabytes that cover your area.
+
+## Quick start
+
+You need Docker on a **64-bit ARM server** (linux/arm64), such as an ARM VPS.
 
 ```bash
 curl -O https://raw.githubusercontent.com/flocom/Knockador/main/docker-compose.yml
 docker compose up -d
-```
-
-Knockador écoute sur `127.0.0.1:8790`. Reliez-y un tunnel Cloudflare ou un proxy HTTPS : l'application fonctionne sur
-l'adresse qui l'ouvre, sans réglage. La variable `PORT` change le port si 8790 est déjà pris.
-
-### Premier lancement
-
-Lisez le code d'installation dans les journaux, ouvrez l'adresse de Knockador, saisissez ce code et choisissez un mot de passe.
-
-```bash
 docker compose logs
 ```
 
-Mot de passe oublié :
+The logs show a setup code. Open Knockador, enter the code and choose a password.
+
+Knockador listens on `127.0.0.1:8790`. Put a Cloudflare Tunnel or any HTTPS reverse proxy in front of it. It works on
+whatever URL opens it, with nothing to configure. Set `PORT` if 8790 is already in use.
+
+### With Traefik
+
+If Traefik already runs on a Docker network named `web` with a certificate resolver named `le`, use
+[`docker-compose.traefik.yml`](docker-compose.traefik.yml) with a single variable:
+
+```
+APP_HOST=knockador.example.com
+```
+
+### Forgotten password
 
 ```bash
 docker compose exec knockador node launcher/launcher.mjs nouveau-code
 ```
 
-## Mises à jour
+### Automatic updates
 
-Knockador cherche une nouvelle version sur GitHub toutes les 5 minutes et l'installe seul, sans accès à Docker. Il attend la
-fin des recherches en cours. Si une version ne démarre pas après 3 essais, il remet la précédente avec ses données.
+Knockador checks GitHub every 5 minutes and updates itself without access to the Docker socket. It waits for running
+searches to finish. If a new version fails to start three times, the previous one comes back with its data.
 
-Pour publier une version, augmentez `version` dans `package.json` sur la branche `main` : GitHub lance les tests, puis publie.
-
-Node.js et Alpine font partie de l'image. Pour les renouveler, reconstruisez-la de temps en temps :
+Node.js and Alpine Linux are part of the image. Rebuild it from time to time to refresh them:
 
 ```bash
 docker compose build --pull && docker compose up -d
 ```
 
-## À savoir
+## Results you can expect
 
-- Certaines entreprises restent sans contact : surtout les sociétés immobilières, les holdings et les indépendants sans enseigne.
-- « À vérifier » signale un contact trouvé à la même adresse sous un autre nom : c'est souvent l'enseigne, parfois l'ancien occupant.
-- Un site est dit disparu quand son nom de domaine n'existe plus.
-- En France, un même commerce peut figurer deux fois si son enseigne diffère de sa raison sociale.
-- Les entreprises opposées à l'usage commercial de leurs données sont masquées de la liste et de l'export, sauf demande.
-- Une grande zone dense prend plusieurs minutes, car les services gratuits limitent le nombre d'appels.
-- Certaines entreprises sont des personnes : leurs données relèvent du RGPD.
+Measured with version 1.1 in December 2026:
 
-## Développement
+| Area | Radius | Businesses | With phone | With email |
+| --- | --- | --- | --- | --- |
+| Saint-Malo, France | 700 m | 1,821 | 688 | 330 |
+| Geneva, Switzerland | 300 m | 1,502 | 1,181 | 538 |
+| Montréal, Canada | 250 m | 451 | 372 | 124 |
 
-Node.js 22.15 ou plus, sans aucune dépendance.
+These searches took from 23 seconds to a minute and a half. A large, dense area takes longer, because the free public
+services limit the number of requests.
+
+Coverage is lower in France because the list also holds every registered company, including holdings, property companies
+and sole traders who publish no contact details.
+
+## Privacy and responsible use
+
+- In France, companies that object to commercial use of their data are hidden from the list and the export by default.
+- Knockador follows `robots.txt`, identifies itself, reads at most four pages per site, and does not read a site again for
+  30 days.
+- Some entries are sole traders, so their details are personal data. If you contact people in the European Union, GDPR
+  and local rules on cold calling and email apply to you.
+
+## FAQ
+
+### How do I find businesses without a website near me?
+
+Search around your address, tick **Sans site web** (without website) and choose **Joignables** (reachable) in the contact
+filter. The list then shows only businesses that have no website but do have a phone number, an email or a social profile.
+
+### Is Knockador a Google Maps scraper?
+
+No. It does not use Google Maps or the Google Places API. It relies on open data and on the public websites of the companies,
+so you can keep and export your lists. Each source has its own license: see [Data sources](#data-sources).
+
+### Do I need an API key or a paid subscription?
+
+No. Every source is free and works without a key. You only pay for your own server.
+
+### Which countries does it cover?
+
+All of them, through Overture Maps and OpenStreetMap. France also has the official company register and two professional
+directories. Coverage elsewhere depends on how well the area is described in the open databases.
+
+### Where do the phone numbers and emails come from?
+
+From Overture Maps, OpenStreetMap, the French directories of certified renovation contractors (RGE) and organic businesses,
+and the companies' own websites. Knockador does not guess email addresses.
+
+### Can I export the leads to Excel or a CRM?
+
+Yes. The CSV export follows the filters on screen. It has 22 columns, including phone, email, website, social profiles,
+address, distance, activity and coordinates.
+
+### How large can the search area be?
+
+The radius goes from 100 m to 50 km. A list holds up to 60,000 businesses, and Knockador tells you when an area is too dense
+to be complete.
+
+### Does it run on Intel or AMD servers?
+
+No. The Docker image is built and tested for linux/arm64 only.
+
+### Is the interface available in English?
+
+Not yet. The interface is in French. Business names, addresses and contact details appear as published by each source.
+
+## Development
+
+Node.js 22.15 or later, with no npm dependencies.
 
 ```bash
 npm test
@@ -93,11 +197,17 @@ npm test
 npm start
 ```
 
-## Sources
+To publish a release, raise `version` in `package.json` on `main`. GitHub Actions runs the tests on ARM, then publishes it,
+and every installation picks it up.
 
-[API Recherche d'entreprises](https://recherche-entreprises.api.gouv.fr/) (Licence Ouverte),
-[liste des entreprises RGE](https://data.ademe.fr/datasets/liste-des-entreprises-rge-2) et
-[annuaire de l'Agence Bio](https://opendata.agencebio.org/) (données publiques),
-[Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
-[OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass et Photon (ODbL),
-[Leaflet](https://leafletjs.com/) (BSD-2).
+## Data sources
+
+| Source | Used for | License |
+| --- | --- | --- |
+| [Overture Maps Places](https://docs.overturemaps.org/attribution/) | Businesses and contacts worldwide | See Overture's attribution page |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass and Photon | Businesses, contacts, place search, map | ODbL |
+| [Recherche d'entreprises](https://recherche-entreprises.api.gouv.fr/) | Official French company register | Licence Ouverte |
+| [RGE companies, ADEME](https://data.ademe.fr/datasets/liste-des-entreprises-rge-2) | Certified renovation contractors in France | Licence Ouverte |
+| [Agence Bio](https://opendata.agencebio.org/) | Organic businesses in France | French open data |
+
+The map uses [Leaflet](https://leafletjs.com/) (BSD-2-Clause).
