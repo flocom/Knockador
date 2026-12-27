@@ -80,6 +80,7 @@ docker compose build --pull && docker compose up -d
 
 - Certaines entreprises restent sans contact : surtout les sociétés immobilières, les holdings et les indépendants sans enseigne.
 - « À vérifier » signale un contact trouvé à la même adresse sous un autre nom : c'est souvent l'enseigne, parfois l'ancien occupant.
+- Le lien « Voir sur Google Maps » ouvre l'entreprise dans votre navigateur. Knockador ne lit rien chez Google.
 - Un site est dit disparu quand son nom de domaine n'existe plus.
 - En France, un même commerce peut figurer deux fois si son enseigne diffère de sa raison sociale.
 - Les entreprises opposées à l'usage commercial de leurs données sont masquées de la liste et de l'export, sauf demande.

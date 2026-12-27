@@ -147,8 +147,9 @@ Search around your address, tick **No website** and choose **Reachable** in the 
 
 ### Is Knockador a Google Maps scraper?
 
-No. It does not use Google Maps or the Google Places API. It relies on open data and on the public websites of the companies,
-so you can keep and export your lists. Each source has its own license: see [Data sources](#data-sources).
+No. It reads nothing from Google Maps or the Google Places API. It relies on open data and on the public websites of the
+companies, so you can keep and export your lists. Each business also has a **View on Google Maps** link that opens it in your
+own browser, handy when no contact was found. Each source has its own license: see [Data sources](#data-sources).
 
 ### Do I need an API key or a paid subscription?
 

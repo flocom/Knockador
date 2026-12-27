@@ -29,7 +29,7 @@ const EN = {
   'Inclure celles qui refusent la prospection': 'Include those that opted out of marketing', 'Entreprises qui se sont opposées à l’usage commercial de leurs données': 'Companies that object to commercial use of their data',
   'Entreprise': 'Business', 'Adresse': 'Address', 'Salariés': 'Employees', 'Distance': 'Distance', 'Afficher plus ({n} restantes)': 'Show more ({n} left)',
   'Aucune entreprise ne correspond à ces filtres.': 'No business matches these filters.', 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.': 'No business found. Increase the radius or choose other sectors.',
-  'Page de contact': 'Contact page', 'À vérifier : « {name} » à la même adresse': 'To check: “{name}” at the same address', 'Aussi connue comme « {name} »': 'Also known as “{name}”',
+  'Page de contact': 'Contact page', 'Voir sur Google Maps': 'View on Google Maps', 'À vérifier : « {name} » à la même adresse': 'To check: “{name}” at the same address', 'Aussi connue comme « {name} »': 'Also known as “{name}”',
   'Refuse la prospection': 'Opted out of marketing', 'Son site n’existe plus': 'Its website is gone',
   'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, © OpenStreetMap, Overture Maps': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, © OpenStreetMap, Overture Maps',
   // Erreurs

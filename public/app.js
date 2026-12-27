@@ -1,4 +1,4 @@
-import { SECTIONS, filter, reachable, showPhone } from './filters.js';
+import { SECTIONS, filter, mapsLink, reachable, showPhone } from './filters.js';
 import { notes, pick, tr } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -431,7 +431,7 @@ function row(c) {
   const stop = (e) => e.stopPropagation();
   const out = { target: '_blank', rel: 'noopener noreferrer', onclick: stop };
   const town = [c.postcode, c.city].filter(Boolean).join(' ');
-  const links = [...c.links, ...(c.form ? [{ name: t('Page de contact'), url: c.form }] : [])];
+  const links = [...c.links, ...(c.form ? [{ name: t('Page de contact'), url: c.form }] : []), { name: t('Voir sur Google Maps'), url: mapsLink(c, current.label) }];
   return el('tr', { id: `r-${c.key}`, className: c.key === selected ? 'on' : '', onclick: () => select(c.key, true) },
     el('td', {}, el('b', { textContent: c.name }), c.legal && c.legal !== c.name && el('small', { textContent: c.legal }),
       c.aka && el('small', { textContent: t(c.unsure ? 'À vérifier : « {name} » à la même adresse' : 'Aussi connue comme « {name} »', { name: c.aka }) }),
@@ -443,7 +443,7 @@ function row(c) {
       ...c.emails.map((m) => el('a', { href: `mailto:${m}`, textContent: m, title: m, onclick: stop })),
       c.website && el('a', { ...out, href: c.website, title: c.website, textContent: c.website.replace(/^https?:\/\/(www\.)?|\/$/g, '') }),
       c.oldSite && el('small', { className: 'flag', title: c.oldSite, textContent: t('Son site n’existe plus') }),
-      links.length > 0 && el('span', { className: 'links' }, ...links.map((l) => el('a', { ...out, href: l.url, textContent: l.name })))),
+      el('span', { className: 'links' }, ...links.map((l) => el('a', { ...out, href: l.url, textContent: l.name })))),
     el('td', { textContent: t(c.headcount) }),
     el('td', { className: 'num', textContent: km(c.distance) }));
 }

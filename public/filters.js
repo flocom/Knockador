@@ -35,3 +35,11 @@ export function filter(list, f) {
     return terms.every((t) => text.includes(t));
   });
 }
+
+/** Lien qui ouvre l'entreprise dans Google Maps. Knockador n'y lit rien : c'est le navigateur qui s'y rend. */
+export function mapsLink(c, around = '') {
+  const town = [c.postcode, c.city].filter(Boolean).join(' ');
+  const name = (!c.unsure && c.aka) || c.name;
+  const where = [c.address, town].filter(Boolean).join(', ') || around;
+  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: 1, query: [name, where].filter(Boolean).join(', ').slice(0, 300) })}`;
+}

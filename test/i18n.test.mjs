@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { SECTIONS, SOURCES, showPhone } from '../public/filters.js';
+import { SECTIONS, SOURCES, mapsLink, showPhone } from '../public/filters.js';
 import { activity, known, notes, pick, tr } from '../public/i18n.js';
 import { HEADCOUNT, activityIn } from '../src/activity.mjs';
 import { NONE } from '../src/contact.mjs';
@@ -65,4 +65,13 @@ test('activités, téléphones et export en anglais', () => {
   const csv = toCsv([{ ...NONE, name: 'A, B', phones: ['+33299569641'], headcount: '3 à 5', aka: 'Z', unsure: true, optout: true, sources: ['registre'] }], 'en');
   assert.ok(csv.startsWith('\uFEFFName,Legal name,'));
   for (const s of ['"A, B",', '+33 2 99 56 96 41', '3 to 5', 'Z (to check)', ',yes,Register']) assert.ok(csv.includes(s), s);
+});
+
+test('lien Google Maps : enseigne sûre, adresse, sinon lieu de la recherche', () => {
+  const query = (...a) => { const u = new URL(mapsLink(...a)); assert.equal(u.origin + u.pathname, 'https://www.google.com/maps/search/'); assert.equal(u.searchParams.get('api'), '1'); return u.searchParams.get('query'); };
+  const c = { ...NONE, name: 'SARL A & B', address: '1 rue #2', postcode: '35400', city: 'Saint-Malo' };
+  assert.equal(query(c), 'SARL A & B, 1 rue #2, 35400 Saint-Malo');
+  assert.equal(query({ ...c, aka: 'Chez Zoé' }), 'Chez Zoé, 1 rue #2, 35400 Saint-Malo');
+  assert.equal(query({ ...c, aka: 'Chez Zoé', unsure: true }), 'SARL A & B, 1 rue #2, 35400 Saint-Malo');
+  assert.equal(query({ ...NONE, name: 'Bar' }, 'Genève'), 'Bar, Genève');
 });
