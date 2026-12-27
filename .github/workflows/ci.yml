@@ -48,6 +48,15 @@ jobs:
         run: docker compose logs
       - if: always()
         run: docker compose down -v # efface le volume de la machine de test
+      - name: La commande d'installation du README marche telle quelle
+        if: github.ref == 'refs/heads/main'
+        run: |
+          docker image rm -f knockador:local
+          mkdir "$RUNNER_TEMP/neuf" && cd "$RUNNER_TEMP/neuf"
+          curl -fsSO "https://raw.githubusercontent.com/flocom/Knockador/$GITHUB_SHA/docker-compose.yml"
+          docker compose up -d --wait --wait-timeout 90
+          docker compose logs | grep "code d’installation"
+          docker compose down -v
 
   # Publie une version quand « version » (package.json) augmente sur main.
   # Les installations la prennent dans les minutes qui suivent.
