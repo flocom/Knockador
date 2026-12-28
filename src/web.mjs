@@ -206,7 +206,7 @@ const unescape = (s) => {
 
 export const FREE = /@(gmail|googlemail|orange|wanadoo|free|sfr|laposte|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|bbox|neuf|numericable|aol|gmx|bluewin|sunrise|videotron|bell|sympatico|protonmail|proton|skynet|telenet|web|t-online|libero|btinternet)\./;
 // Adresses réservées aux demandes juridiques ou techniques : inutiles pour joindre l'entreprise.
-export const ROLE = /^(data|legal|infolegale|abuse|rss?i|security|dpd|tech|technique|webmaster|hostmaster|postmaster|lopd|dsar)@|^[^@]*(^dpo|\bdpo\b|_dpo|accessibilite|rgpd|gdpr|privacy|donnees[-_.]?perso|data[-_.]?protection|protection[-_.]?(des[-_.]?)?donnees|whistle|compliance|ethic|ethique|no-?reply|ne-?pas-?repondre|exercice|migration|marketplace|retractation)[^@]*@|@(.*\.)?(cm2c|apst|cnil|bloctel|[a-z-]*mediat[a-z-]*|ovh|ovhcloud|ionos|1and1|gandi|o2switch|hostinger|infomaniak|planethoster|lws|amen|wix|squarespace|webflow|shopify|wordpress|jimdo|webnode|e-monsite|simplebo|linkeo|solocal)\./;
+export const ROLE = /^(data|legal|infolegale|abuse|rss?i|security|dpd|tech|technique|webmaster|hostmaster|postmaster|lopd|dsar)@|^[^@]*(^dpo|\bdpo\b|_dpo|accessibilite|rgpd|gdpr|privacy|donnees[-_.]?perso|data[-_.]?protection|protection[-_.]?(des[-_.]?)?donnees|whistle|compliance|ethic|ethique|no-?reply|ne-?pas-?repondre|exercice|migration|marketplace|retractation|informatique-et-libertes|domain-?(expired|abuse))[^@]*@|@(.*\.)?(cm2c|apst|cnil|bloctel|[a-z-]*mediat[a-z-]*|ovh|ovhcloud|ionos|1and1|gandi|o2switch|hostinger|infomaniak|planethoster|lws|amen|wix|squarespace|webflow|shopify|wordpress|jimdo|webnode|e-monsite|simplebo|linkeo|solocal|almapay|nicsell|sedo|hotelmania)\./;
 // Une fin inconnue trahit une adresse collée au mot suivant dans le texte.
 // Hébergeur, agence web, médiateur… : leur adresse figure souvent sur les sites de leurs clients.
 const OTHERS = /h[ée]berg|r[ée]alis|conception|cr[ée]ation|cr[ée]é|webmaster|agence web|d[ée]velopp|cr[ée]dits?|propuls|m[ée]diat|cnil|d[ée]l[ée]gu|donn[ée]es perso|r[ée]tract|template|th[eè]me/i;
@@ -531,6 +531,7 @@ export async function discover(c, { country = '', hosts = [], known = exists, or
 
 /** Page chez un portail (« moncommerce.fr/le-salon ») : ses propres contacts, présents sur toutes les pages, ne sont pas ceux du commerce. */
 export function own(c, found) {
+  if (found.emails?.some((e) => ROLE.test(e))) found = { ...found, emails: found.emails.filter((e) => !ROLE.test(e)) }; // page gardée par une version moins stricte
   const { hostname, pathname } = new URL(c.website || 'http://x.invalid/');
   const host = hostname.replace(/^www\./, '');
   const names = [c.name, c.aka, c.legal].filter(Boolean);

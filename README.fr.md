@@ -41,6 +41,8 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
 6. Les archives publiques du web (Common Crawl) : beaucoup de sites ont remplacé leur adresse par un formulaire, ou ne répondent
    plus. Knockador retrouve celle qu'ils montraient et ne la garde que si son domaine reçoit encore du courrier. Il ne consulte
    jamais les archives d'un site qui refuse les robots.
+7. Les voisines : deux boutiques du même commerçant ou les avocats d'un même cabinet répondent souvent au même téléphone. Si une
+   seule a un e-mail, l'autre le reçoit aussi, avec la mention « E-mail partagé avec », pour ne pas écrire deux fois à la même personne.
 
 Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours et ne lit pas les sites des grandes enseignes,
 dont les contacts ne sont pas ceux du commerce local.
@@ -129,7 +131,8 @@ npm start
 [diagnostiqueurs immobiliers](https://www.data.gouv.fr/datasets/annuaire-des-diagnostiqueurs-immobiliers/) et
 [annuaire de l'éducation](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) (Licence Ouverte),
 [annuaire de l'administration](https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales/),
-[hébergements classés](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/) et
+[hébergements classés](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/),
+[Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) et
 [noms de domaine en .fr](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) (Licence Ouverte),
 [Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
 [Foursquare Open Source Places](https://opensource.foursquare.com/os-places/), © Foursquare Labs, Inc. (Apache 2.0), copie de

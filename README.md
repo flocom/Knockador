@@ -82,7 +82,9 @@ flowchart LR
 3. **It looks in the past.** Many websites replaced their email with a form, or no longer respond. Knockador finds the address
    they used to publish in the Common Crawl web archives and in Foursquare's open data, and keeps it only if its domain still
    receives mail. It never uses the archives of a website that refuses robots.
-4. **It flags what is uncertain.** A contact found at the same address under another name is marked "To check".
+4. **It asks next door.** Two shops with one owner, or the lawyers of one firm, often answer the same phone. When only one of
+   them has an email, the other gets it too, marked "Email shared with" so that nobody is written to twice.
+5. **It flags what is uncertain.** A contact found at the same address under another name is marked "To check".
 
 Knockador reads only the few megabytes of map data that cover your area. For searches in France, it also downloads two
 national directories and the list of .fr domain names once a month (about 330 MB), and keeps about 30 MB of them.
@@ -244,6 +246,7 @@ and every installation picks it up.
 | [Property inspectors directory](https://www.data.gouv.fr/datasets/annuaire-des-diagnostiqueurs-immobiliers/) | Certified property inspectors in France | Licence Ouverte |
 | [Public services directory, DILA](https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales/) | Public services and town halls in France | Licence Ouverte |
 | [Classified accommodation, Atout France](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/) | Hotel and campsite websites in France | Licence Ouverte |
+| [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) | Websites of places open to the public in France | Licence Ouverte |
 | [.fr domain names, Afnic](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) | Finding company websites in France | Licence Ouverte |
 | [Education directory](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) | Schools in France | Licence Ouverte |
 

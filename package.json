@@ -1,6 +1,6 @@
 {
   "name": "knockador",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "Liste les entreprises autour d'un lieu, dans le rayon choisi.",
   "license": "MIT",
   "private": true,

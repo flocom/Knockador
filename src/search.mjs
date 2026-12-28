@@ -4,7 +4,7 @@ import { add, modern } from './contact.mjs';
 import { getSetting, setSetting, tx } from './db.mjs';
 import { merge } from './importer.mjs';
 import { distance } from './geo.mjs';
-import { bySiret, dedupe, join, pairs, sameName, words } from './merge.mjs';
+import { bySiret, dedupe, join, lenders, pairs, sameName, words } from './merge.mjs';
 import { delivers } from './mail.mjs';
 import { townOf } from './names.mjs';
 import { options, setOptions } from './settings.mjs';
@@ -30,8 +30,8 @@ export class Searches {
   #running = null; // { id, stop, count, ratio }
   #visiting = null;
 
-  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, domains = null, portals = null, foursquare = null, archive = null, agent, log = console, web = { visit, gone, discover } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, domains, portals, foursquare, archive, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, domains = null, portals = null, foursquare = null, archive = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, domains, portals, foursquare, archive, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
     this.#tidy();
@@ -264,12 +264,22 @@ export class Searches {
       const { names, ...data } = c;
       save.run(JSON.stringify(data), id, c.key);
     };
+    // Les adresses empruntées à une voisine se recalculent à la fin.
+    for (const c of list) {
+      if (!c.via) continue;
+      c.emails = c.emails.filter((e) => !c.via.emails.includes(e));
+      delete c.via;
+      write(c);
+    }
     if (this.hotels && france && use.annuaires && (!sections.length || sections.includes('I'))) {
       const beds = list.filter((c) => !c.website && (c.section === 'I' || /^55/.test(c.naf)));
       for (const h of beds.length ? await calm(this.hotels.contacts({ postcodes, signal }), 'Hôtels classés', []) : []) {
         const same = beds.filter((c) => c.postcode === h.postcode && [c.name, c.legal, c.aka].some((n) => n && sameName(words(n), words(h.name))));
         if (same.length === 1 && add(same[0], { urls: [h.url] }, country)) write(same[0]);
       }
+    }
+    if (this.access && france && use.annuaires) {
+      for (const [c, o] of pairs(list, await calm(this.access.search({ lat, lon, radius, signal }), 'Acceslibre', []))) if (!c.website && add(c, { urls: [o.website] }, country)) write(c);
     }
     if (this.foursquare && use.foursquare) {
       const places = await calm(this.foursquare.search({ lat, lon, radius, signal }), 'Foursquare', []);
@@ -426,6 +436,11 @@ export class Searches {
       }
     };
     await Promise.all(Array.from({ length: DIGS }, dig));
+    for (const [c, o] of lenders(list)) {
+      const emails = o.emails.slice(0, 2);
+      Object.assign(c, { emails, via: { name: o.name, emails } });
+      write(c);
+    }
     return { missed, unsought, late: late || loading };
   }
 

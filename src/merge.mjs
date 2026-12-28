@@ -148,6 +148,31 @@ export function pairs(base, rows) {
   return out;
 }
 
+const DESK = 5; // au-delà, le numéro est celui d'un standard ou d'une plateforme
+const BRANCHES = 3; // au-delà, c'est un réseau : chaque établissement a sa propre adresse
+const CLOSE = 1000; // mètres
+
+/** Même téléphone ou même société à côté : l'entreprise qui répond aussi pour celle qui n'a pas d'e-mail. Rend [[sans e-mail, celle qui en a un]]. */
+export function lenders(list) {
+  const phones = new Map();
+  const firms = new Map();
+  const push = (map, k, c) => (map.has(k) ? map.get(k).push(c) : map.set(k, [c]));
+  const siren = (c) => (/^\d{14}$/.test(c.siret ?? '') ? c.siret.slice(0, 9) : '');
+  for (const c of list) {
+    for (const p of c.phones) if (!/^\+338/.test(p)) push(phones, p, c);
+    if (siren(c)) push(firms, siren(c), c);
+  }
+  const out = [];
+  for (const c of list) {
+    if (c.emails.length || c.optout) continue;
+    const group = (all, max) => (all?.length <= max ? all : []);
+    const near = (all) => all.filter((o) => o.emails.length && !o.optout).map((o) => [distance(c.lat, c.lon, o.lat, o.lon), o]).filter(([d]) => d <= CLOSE).sort((a, b) => a[0] - b[0])[0]?.[1];
+    const o = near(c.phones.flatMap((p) => group(phones.get(p), DESK))) ?? near(group(firms.get(siren(c)), BRANCHES));
+    if (o) out.push([c, o]);
+  }
+  return out;
+}
+
 const TWIN = 150; // mètres
 const SIDE = 60; // mètres, pour un nom identique sans autre preuve
 const WALLS = /^(68\.|64\.|66\.30|70\.10|81\.10|82\.99)/; // murs, holdings, copropriétés : l'activité est ailleurs

@@ -32,8 +32,9 @@ const EN = {
   'Entreprise': 'Business', 'Adresse': 'Address', 'Salariés': 'Employees', 'Distance': 'Distance', 'Afficher plus ({n} restantes)': 'Show more ({n} left)',
   'Aucune entreprise ne correspond à ces filtres.': 'No business matches these filters.', 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.': 'No business found. Increase the radius or choose other sectors.',
   'Page de contact': 'Contact page', 'Voir sur Google Maps': 'View on Google Maps', 'À vérifier : « {name} » à la même adresse': 'To check: “{name}” at the same address', 'Aussi connue comme « {name} »': 'Also known as “{name}”',
+  'E-mail partagé avec': 'Email shared with', 'E-mail partagé avec « {name} »': 'Email shared with “{name}”',
   'Refuse la prospection': 'Opted out of marketing', 'Son site n’existe plus': 'Its website is gone',
-  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps, Foursquare': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps, Foursquare',
+  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, © OpenStreetMap, Overture Maps, Foursquare': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, © OpenStreetMap, Overture Maps, Foursquare',
   'Les suggestions ne répondent pas. Écrivez le lieu en entier, puis lancez la recherche.': 'Suggestions are not responding. Type the full place, then start the search.',
   // Réglages
   'Réglages': 'Settings',

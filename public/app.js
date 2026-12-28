@@ -67,7 +67,7 @@ async function api(path, { method = 'GET', body } = {}) {
 
 async function start() {
   const state = await api('etat');
-  $('version').textContent = t('Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps, Foursquare', { v: state.version });
+  $('version').textContent = t('Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, © OpenStreetMap, Overture Maps, Foursquare', { v: state.version });
   $('door').hidden = state.connected;
   $('app').hidden = !state.connected;
   if (state.connected) return openApp();
@@ -449,6 +449,7 @@ function row(c) {
     el('td', {},
       ...c.phones.map((p) => el('a', { href: `tel:${p}`, textContent: showPhone(p, LANG), onclick: stop })),
       ...c.emails.map((m) => el('a', { href: `mailto:${m}`, textContent: m, title: m, onclick: stop })),
+      c.via && el('small', { textContent: t('E-mail partagé avec « {name} »', { name: c.via.name }) }),
       c.website && el('a', { ...out, href: c.website, title: c.website, textContent: c.website.replace(/^https?:\/\/(www\.)?|\/$/g, '') }),
       c.oldSite && el('small', { className: 'flag', title: c.oldSite, textContent: t('Son site n’existe plus') }),
       el('span', { className: 'links' }, ...links.map((l) => el('a', { ...out, href: l.url, textContent: l.name })))),

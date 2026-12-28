@@ -114,3 +114,25 @@ export class Hotels {
     return this.#saved.rows.filter((r) => postcodes.has(r.postcode));
   }
 }
+
+/** Lieux ouverts au public (Acceslibre, licence ouverte) : le site des commerces, donné par leurs exploitants ou des bénévoles. */
+export class Access {
+  constructor({ base = 'https://tabular-api.data.gouv.fr/api/resources/5b0f44f2-e6ea-4a58-874d-6fe364b40342/data/', agent, wait } = {}) {
+    Object.assign(this, { base, agent, wait });
+  }
+
+  async search({ lat, lon, radius, signal }) {
+    const [y, x] = [radius / 111_000, radius / (111_000 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)))];
+    const out = [];
+    for (let page = 1; page <= 60; page++) {
+      const query = new URLSearchParams({
+        latitude__greater: (lat - y).toFixed(5), latitude__less: (lat + y).toFixed(5), longitude__greater: (lon - x).toFixed(5), longitude__less: (lon + x).toFixed(5),
+        site_internet__isnotnull: 'true', columns: 'name,numero,voie,site_internet,latitude,longitude', page_size: '200', page: String(page),
+      });
+      const { data = [] } = await getJson(`${this.base}?${query}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
+      for (const r of data) if (r.name && r.site_internet) out.push({ name: String(r.name), address: [r.numero, r.voie].filter(Boolean).join(' '), lat: Number(r.latitude), lon: Number(r.longitude), phones: [], website: String(r.site_internet) });
+      if (data.length < 200) break;
+    }
+    return out;
+  }
+}

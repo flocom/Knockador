@@ -3,7 +3,7 @@ import { tr } from '../public/i18n.js';
 
 const COLUMNS = [
   ['Nom', 'name'], ['Raison sociale', 'legal'], ['Enseigne probable', (c, t) => (c.unsure ? t('{name} (à vérifier)', { name: c.aka }) : c.aka)], ['Activité', 'activity'], ['Code NAF', 'naf'], ['Adresse', 'address'], ['Code postal', 'postcode'],
-  ['Ville', 'city'], ['Distance (m)', 'distance'], ['Téléphone', (c, t, lang) => c.phones.map((p) => showPhone(p, lang)).join(', ')], ['E-mail', (c) => c.emails.join(', ')], ['Site', 'website'],
+  ['Ville', 'city'], ['Distance (m)', 'distance'], ['Téléphone', (c, t, lang) => c.phones.map((p) => showPhone(p, lang)).join(', ')], ['E-mail', (c) => c.emails.join(', ')], ['E-mail partagé avec', (c) => c.via?.name], ['Site', 'website'],
   ['Site disparu', 'oldSite'], ['Page de contact', 'form'], ['Réseaux et annuaires', (c) => c.links.map((l) => l.url).join(' ')], ['Salariés', (c, t) => t(c.headcount)],
   ['Création', 'created'], ['SIRET', 'siret'], ['Latitude', 'lat'], ['Longitude', 'lon'],
   ['Refuse la prospection', (c, t) => (c.optout ? t('oui') : '')],

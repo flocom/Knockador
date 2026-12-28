@@ -7,14 +7,17 @@ import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { NONE } from '../src/contact.mjs';
 import { ROLE } from '../src/web.mjs';
+import { toCsv } from '../src/csv.mjs';
 import { openDb } from '../src/db.mjs';
+import { clean } from '../src/importer.mjs';
 import { delivers } from '../src/mail.mjs';
-import { pairs } from '../src/merge.mjs';
+import { lenders, pairs } from '../src/merge.mjs';
 import { unsnap } from '../src/parquet.mjs';
 import { Searches } from '../src/search.mjs';
 import { Archive } from '../src/sources/archive.mjs';
 import { Foursquare } from '../src/sources/foursquare.mjs';
-import { quiet, until } from './help.mjs';
+import { Access } from '../src/sources/labels.mjs';
+import { fake, quiet, until } from './help.mjs';
 
 const row = (key, more) => ({ key, siret: '', siren: '', names: [more.name], legal: '', lat: 48.65, lon: -2.02, distance: 1, address: '', postcode: '35400', city: 'SAINT-MALO', section: 'I', activity: 'Restaurant', naf: '', ...NONE, sources: ['osm'], ...more });
 
@@ -192,4 +195,63 @@ test('Foursquare : lieux ouverts de la zone, index gardé', async (t) => {
 test('adresses de services juridiques ou techniques : écartées', () => {
   for (const e of ['dpd@ville.test', 'dpolune@lune.test', 'infolegale@lune.test', 'accessibilite.france@lune.test', 'tech@lune.test', 'migration@lune.test']) assert.ok(ROLE.test(e), e);
   for (const e of ['contact@lune.test', 'techno.pain@lune.test', 'lea.dupontel@lune.test', 'boutique@lune.test']) assert.ok(!ROLE.test(e), e);
+});
+
+test('une voisine de même téléphone ou de même société prête son e-mail', () => {
+  const tel = ['+33299000001'];
+  const siret = (n) => `12345678900${n}`;
+  const mail = ['contact@cabinet.test'];
+  const pick = (list) => lenders(list).map(([c, o]) => [c.key, o.key]);
+  const me = row('moi', { name: 'Moi', phones: tel });
+  assert.deepEqual(pick([me, row('loin', { name: 'Loin', phones: tel, emails: mail, lat: 48.653 }), row('pres', { name: 'Près', phones: tel, emails: mail, lat: 48.651 })]), [['moi', 'pres']]);
+  assert.deepEqual(pick([me, row('ailleurs', { name: 'Ailleurs', phones: tel, emails: mail, lat: 48.7 })]), []);
+  assert.deepEqual(pick([me, row('refus', { name: 'Refus', phones: tel, emails: mail, optout: true })]), []);
+  assert.deepEqual(pick([me, ...[1, 2, 3, 4, 5].map((n) => row(`s${n}`, { name: `S${n}`, phones: tel, emails: mail }))]), [], 'un standard ne compte pas');
+  assert.deepEqual(pick([row('cher', { name: 'Cher', phones: ['+33800000001'] }), row('b', { name: 'B', phones: ['+33800000001'], emails: mail })]), []);
+  const firm = (n) => [row('x', { name: 'X', siret: siret('001') }), ...Array.from({ length: n }, (_, i) => row(`y${i}`, { name: `Y${i}`, siret: siret(`00${i + 2}`), emails: mail }))];
+  assert.deepEqual(pick(firm(2)), [['x', 'y0']]);
+  assert.deepEqual(pick(firm(3)), [], 'un réseau ne compte pas');
+});
+
+test('recherche : e-mail partagé signalé, puis rendu quand l’entreprise a le sien', async () => {
+  const phones = ['+33299000001'];
+  const s = new Searches({
+    db: openDb(':memory:'), log: quiet, registry: { search: async () => ({ companies: [] }) }, overture: { search: async () => ({ companies: [] }) },
+    osm: { search: async () => ({ companies: [row('a', { name: 'Boutique Verte', phones }), row('b', { name: 'Atelier Bleu', phones, emails: ['bleu@gmail.com'], lat: 48.652 })] }) },
+    web: { visit: async () => null, gone: async () => false, discover: async () => null },
+  });
+  const { id } = s.create({ label: 'x', lat: 48.65, lon: -2.02, country: 'FR', radius: 5000, sections: [] });
+  await until(() => s.idle);
+  const get = () => s.companies(id).find((c) => c.key === 'a');
+  assert.deepEqual([get().emails, get().via], [['bleu@gmail.com'], { name: 'Atelier Bleu', emails: ['bleu@gmail.com'] }]);
+  assert.match(toCsv([get()]), /;bleu@gmail\.com;Atelier Bleu;/);
+  s.import(id, clean([{ name: 'Boutique Verte', phones: ['02 99 00 00 01'], emails: ['verte@gmail.com'], lat: '48.65', lon: '-2.02' }]));
+  await until(() => s.idle);
+  assert.deepEqual([get().emails, get().via], [['verte@gmail.com'], undefined]);
+});
+
+test('Acceslibre : zone, pages, et site donné aux seuls commerces qui n’en ont pas', async (t) => {
+  const asked = [];
+  const at = await fake(t, (u) => {
+    asked.push(u);
+    const n = u.searchParams.get('page') === '1' ? 200 : 1;
+    return Buffer.from(JSON.stringify({ data: Array.from({ length: n }, (_, i) => ({ name: `Lieu ${i}`, numero: '3', voie: 'rue du Puits', site_internet: i ? '' : 'https://lieu.test', latitude: 48.65, longitude: -2.02 })) }));
+  });
+  const rows = await new Access({ base: `${at}/`, agent: 'test' }).search({ lat: 48.65, lon: -2.02, radius: 1110 });
+  assert.equal(asked.length, 2);
+  assert.deepEqual(['latitude__greater', 'latitude__less'].map((k) => asked[0].searchParams.get(k)), ['48.64000', '48.66000']);
+  assert.deepEqual(rows[0], { name: 'Lieu 0', address: '3 rue du Puits', lat: 48.65, lon: -2.02, phones: [], website: 'https://lieu.test' });
+  assert.equal(rows.length, 2);
+
+  const seen = [];
+  const s = new Searches({
+    db: openDb(':memory:'), log: quiet, registry: { search: async () => ({ companies: [] }) }, overture: { search: async () => ({ companies: [] }) },
+    osm: { search: async () => ({ companies: [row('v', { name: 'Salon Vert' }), row('b', { name: 'Atelier Bleu', website: 'https://bleu.test/', lat: 48.66 })] }) },
+    access: { search: async () => [{ name: 'SALON VERT', lat: 48.65, lon: -2.02, address: '', phones: [], website: 'https://vert.test/' }, { name: 'Atelier Bleu', lat: 48.66, lon: -2.02, address: '', phones: [], website: 'https://autre.test/' }] },
+    web: { visit: async (u) => (seen.push(u), { emails: [`a@${new URL(u).hostname}`, 'x@almapay.com'], phones: [], urls: [], form: '' }), gone: async () => false, discover: async () => null },
+  });
+  const { id } = s.create({ label: 'x', lat: 48.65, lon: -2.02, country: 'FR', radius: 5000, sections: [] });
+  await until(() => s.idle);
+  assert.deepEqual(seen.sort(), ['https://bleu.test/', 'https://vert.test/']);
+  assert.deepEqual(s.companies(id).map((c) => c.emails).sort(), [['a@bleu.test'], ['a@vert.test']]);
 });

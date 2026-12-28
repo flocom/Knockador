@@ -106,7 +106,7 @@ export class Archive {
     for (const [k, name, from, length] of lines.slice(first, first + 2)) {
       if (k.split(' ')[0] >= stop || !/^cdx-\d+\.gz$/.test(name)) break;
       const block = gunzipSync(await this.#get(home + name, Number(from), Number(from) + Number(length) - 1, signal), { maxOutputLength: 32 << 20 }).toString();
-      for (const line of block.split('\n')) if (line.startsWith(start)) out.push(safe(() => JSON.parse(line.slice(line.indexOf('{')))));
+      for (const line of block.split('\n')) if (line.startsWith(start)) out.push(safe(() => JSON.parse(line.slice(line.indexOf(' {"') + 1))));
       await sleep(0, signal);
     }
     return out.filter((p) => p && safe(() => new URL(p.url)));
