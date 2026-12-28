@@ -67,7 +67,7 @@ async function api(path, { method = 'GET', body } = {}) {
 
 async function start() {
   const state = await api('etat');
-  $('version').textContent = t('Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, © OpenStreetMap, Overture Maps, Foursquare', { v: state.version });
+  $('version').textContent = t('Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, portails régionaux, © OpenStreetMap, Overture Maps, Foursquare', { v: state.version });
   $('door').hidden = state.connected;
   $('app').hidden = !state.connected;
   if (state.connected) return openApp();

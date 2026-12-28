@@ -12,7 +12,7 @@ import { sleep } from './net.mjs';
 import { places, reveal, scripts, wordpress, wordpressPages } from './reveal.mjs';
 
 const MAX = 1_500_000;
-export const DEEP = 3; // à augmenter quand la lecture progresse : les sites restés sans e-mail sont alors relus
+export const DEEP = 4; // à augmenter quand la lecture progresse : les sites restés sans e-mail sont alors relus
 const BUDGET = 30_000; // ms par site
 const SEARCH = 15_000; // ms pour trouver le site d'une entreprise
 const PATIENCE = 800; // ms de calcul par page : au-delà, la page est piégée ou illisible
@@ -276,6 +276,8 @@ export function extract(html, address, { legal = false, names = [], town = '', c
     else if (!OTHERS.test(before.slice(-220)) && (legal ? OWNER.test(before) : close)) maybe.add(e);
   };
   for (const [h] of hrefs) if (/^mailto:/i.test(h)) mail(unescape(h), true);
+  // Lien mal écrit par le créateur du site : « http://nom@gmail.com », « nom@gmail.com ».
+  for (const [h] of hrefs) mail(unescape(h).match(/^(?:https?:\/\/|\/+)?([a-z0-9][\w.+-]*@[a-z0-9.-]+\.[a-z]{2,24})\/?$/i)?.[1] ?? '', false);
   for (const m of data.matchAll(/"email"\s*:\s*"([^"]+)"/gi)) mail(m[1], true);
   for (const m of text.matchAll(/[a-z0-9][a-z0-9._%+-]*\s?@\s?(?:[a-z0-9-]+\.)+[a-z]{2,24}/gi)) mail(m[0].replace(/\s/g, ''), false, text.slice(Math.max(0, m.index - 700), m.index));
   // Lien écrit dans un commentaire mal fermé : le visiteur ne le voit pas toujours, mais il est du site.

@@ -69,6 +69,7 @@ flowchart LR
   M[OpenStreetMap] --> L
   F[Foursquare Open Source Places] --> C
   A[French official directories] --> L
+  T[Regional tourism data] --> C
   L --> W[Company websites]
   W --> C[Phones, emails, social profiles]
   X[Common Crawl web archives] --> C
@@ -186,7 +187,8 @@ directories. Coverage elsewhere depends on how well the area is described in the
 ### Where do the phone numbers and emails come from?
 
 From Overture Maps, OpenStreetMap, Foursquare's open data, the companies' own websites, their public web archives and, in France, official directories: renovation contractors
-(RGE), organic businesses, health professionals, property inspectors, schools and public services. Town hall and tourist office
+(RGE), organic businesses, health professionals, property inspectors, schools, public services and the tourism data
+published by some regions. Town hall and tourist office
 websites are used too. Knockador never invents an address such as
 contact@company.com.
 
@@ -197,7 +199,8 @@ them. Many small companies publish no email anywhere, and those stay without one
 
 ### Does Knockador read Facebook pages?
 
-No. Facebook does not allow automated collection. You open the page in your own browser, copy its text and paste it into the
+No. Facebook does not allow automated collection. Part of what Meta publishes itself about business pages is in Overture Maps,
+which Knockador reads. For the rest, you open the page in your own browser, copy its text and paste it into the
 entry; Knockador extracts the contacts. The text itself is not stored. What you add is kept when you refresh the search, and
 you can remove it.
 
@@ -257,6 +260,9 @@ and every installation picks it up.
 | [Public services directory, DILA](https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales/) | Public services and town halls in France | Licence Ouverte |
 | [Classified accommodation, Atout France](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/) | Hotel and campsite websites in France | Licence Ouverte |
 | [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) | Websites of places open to the public in France | Licence Ouverte |
+| [Pays de la Loire tourism data](https://data.paysdelaloire.fr/), e-SPRIT | Restaurants, activities and accommodation in this region | ODbL |
+| [Pas-de-Calais tourism data](https://tourisme62.opendatasoft.com/), Pas-de-Calais tourist board | Shops, restaurants, craftspeople and accommodation in this department | Licence Ouverte |
+| [Issy-les-Moulineaux](https://data.issy.com/), [Île-de-France](https://data.iledefrance.fr/) and [Centre-Val de Loire](https://data.centrevaldeloire.fr/) portals | Shops, local producers and cultural venues | Licence Ouverte, ODbL |
 | [.fr domain names, Afnic](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) | Finding company websites in France | Licence Ouverte |
 | [Education directory](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) | Schools in France | Licence Ouverte |
 

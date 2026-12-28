@@ -117,8 +117,9 @@ async function world(t) {
   const state = { calls: 0, down: false };
   const catalog = await fake(t, (u) => {
     state.calls++;
+    state.last = u.pathname;
     if (state.down) return { status: 500 };
-    if (u.pathname === '/catalog.json') return { latest: '2026-12-16.0' };
+    if (u.pathname === '/catalog.json') return { latest: '2026-12-16.0', links: ['2026-10-21.0', '2026-11-18.0', '2026-12-16.0'].map((r) => ({ rel: 'child', href: `https://ailleurs.test/${r}/catalog.json` })) };
     if (u.pathname.endsWith('/collection.json')) return { links: [{ rel: 'item', href: './00000/00000.json' }, { rel: 'item', href: './00001/00001.json' }] };
     const n = u.pathname.includes('00001') ? 1 : 0;
     return { bbox: n ? [10, 10, 20, 20] : [-3, 48, 0, 49], assets: { aws: { href: `${host}part-0000${n}.parquet` } } };
@@ -153,4 +154,17 @@ test('Overture : le catalogue en panne laisse servir l’édition déjà connue'
   assert.equal((await new Overture(options).search({ ...HERE, radius: 500, sections: [] })).companies.length, 3);
   fs.rmSync(options.cache, { recursive: true });
   await assert.rejects(new Overture(options).search({ ...HERE, radius: 500, sections: [] }));
+});
+
+test('Overture : édition précédente lue une fois, jamais de plus ancienne', async (t) => {
+  const { options, state } = await world(t);
+  const o = new Overture(options);
+  assert.deepEqual(await o.before({ ...HERE, radius: 500 }), [], 'rien sans édition courante connue');
+  await o.search({ ...HERE, radius: 500, sections: [] });
+  fs.rmSync(path.join(options.cache, 'overture-1-avant.json'), { force: true });
+  assert.equal((await o.before({ ...HERE, radius: 500 })).length, 3);
+  assert.match(state.last, /2026-11-18\.0/);
+  const { calls } = state;
+  await o.before({ ...HERE, radius: 500 });
+  assert.equal(state.calls, calls, 'la liste des fichiers est gardée');
 });

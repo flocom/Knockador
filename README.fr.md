@@ -46,7 +46,8 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
    probables quand il manque un téléphone ou un e-mail. Il comprend WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, les
    sites en JavaScript et les façons courantes d'écrire une adresse dans le code. Si aucun site n'est connu, il en cherche un
    et ne le garde que si le téléphone, le SIREN ou l'adresse correspond. La liste est utilisable pendant ce temps.
-4. En France, les sites des mairies et des offices de tourisme voisins, qui ont souvent une page par commerce.
+4. En France, les sites des mairies et des offices de tourisme voisins, qui ont souvent une page par commerce, et les données
+   touristiques publiées par les Pays de la Loire, le Pas-de-Calais, l'Île-de-France, le Centre-Val de Loire et Issy-les-Moulineaux.
 5. Foursquare (données ouvertes) complète les commerces déjà trouvés : sites et e-mails, dans le monde entier.
 6. Les archives publiques du web (Common Crawl) : beaucoup de sites ont remplacé leur adresse par un formulaire, ou ne répondent
    plus. Knockador retrouve celle qu'ils montraient et ne la garde que si son domaine reçoit encore du courrier. Il ne consulte
@@ -144,6 +145,9 @@ npm start
 [hébergements classés](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/),
 [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) et
 [noms de domaine en .fr](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) (Licence Ouverte),
+données touristiques et commerciales des [Pays de la Loire](https://data.paysdelaloire.fr/) (e-SPRIT, ODbL), du
+[Pas-de-Calais](https://tourisme62.opendatasoft.com/), d'[Issy-les-Moulineaux](https://data.issy.com/) et
+d'[Île-de-France](https://data.iledefrance.fr/) (Licence Ouverte), du [Centre-Val de Loire](https://data.centrevaldeloire.fr/) (ODbL),
 [Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
 [Foursquare Open Source Places](https://opensource.foursquare.com/os-places/), © Foursquare Labs, Inc. (Apache 2.0), copie de
 [Source Cooperative](https://source.coop/fused/fsq-os-places), [Common Crawl](https://commoncrawl.org/terms-of-use) (voir ses conditions),

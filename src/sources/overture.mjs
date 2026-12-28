@@ -24,11 +24,29 @@ export class Overture {
     Object.assign(this, { catalog, host, cache, agent, maxBlocks, maxPlaces, wait });
   }
 
-  async search({ lat, lon, radius, sections, signal }) {
+  async search({ sections, ...where }) {
+    return this.#scan(await this.#files(where.signal), { sections, ...where });
+  }
+
+  /** Édition précédente, tant qu'Overture la publie (60 jours) : des fiches et des contacts y figurent encore. */
+  async before(where) {
+    const saved = this.#read('avant');
+    const latest = this.#read('liste')?.release;
+    let files = saved && saved.for === latest ? saved.files : null;
+    if (!files) {
+      const { links = [] } = await this.#get(`${this.catalog}/catalog.json`, where.signal);
+      const release = links.filter((l) => l.rel === 'child').map((l) => String(l.href).match(/(\d{4}-\d\d-\d\d\.\d+)\/catalog\.json$/)?.[1]).filter((r) => r && r < latest).sort().at(-1);
+      files = release ? await this.#edition(release, where.signal) : [];
+      this.#write('avant', { for: latest, files });
+    }
+    return (await this.#scan(files, { sections: [], ...where })).companies;
+  }
+
+  async #scan(list, { lat, lon, radius, sections, signal }) {
     const dy = (radius / 111_195) * 1.01 + 1e-4;
     const dx = Math.min(180, dy / Math.max(0.01, Math.cos((lat * Math.PI) / 180)));
     const touch = ([x0, y0, x1, y1]) => y0 <= lat + dy && y1 >= lat - dy && x0 <= lon + dx && x1 >= lon - dx;
-    const files = (await this.#files(signal)).filter((f) => touch(f.bbox));
+    const files = list.filter((f) => touch(f.bbox));
     let blocks = [];
     for (const f of files) {
       for (const b of await this.#blocks(f, signal)) if (touch(b.bbox)) blocks.push({ url: f.url, ...b });
@@ -56,26 +74,34 @@ export class Overture {
     return { companies: companies.slice(0, this.maxPlaces), partial: partial || companies.length > this.maxPlaces };
   }
 
+  #get(url, signal) {
+    return getJson(url, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
+  }
+
+  /** Fichiers de lieux d'une publication. */
+  async #edition(release, signal) {
+    const home = `${this.catalog}/${release}/places/place/`;
+    const { links } = await this.#get(`${home}collection.json`, signal);
+    return Promise.all(links.filter((l) => l.rel === 'item').map(async (l) => {
+      const item = await this.#get(new URL(l.href, home).href, signal);
+      const url = Object.values(item.assets).map((a) => a.href).find((h) => String(h).startsWith(this.host) && h.endsWith('.parquet'));
+      if (!url) throw new Error('catalogue Overture illisible');
+      return { url, bbox: item.bbox };
+    }));
+  }
+
   /** Fichiers de la dernière publication mensuelle. */
   async #files(signal) {
     const saved = this.#read('liste');
     if (saved && Date.now() - saved.at < DAY) return saved.files;
     try {
-      const get = (u) => getJson(u, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
-      const { latest } = await get(`${this.catalog}/catalog.json`);
+      const { latest } = await this.#get(`${this.catalog}/catalog.json`, signal);
       if (!/^\d{4}-\d\d-\d\d\.\d+$/.test(latest)) throw new Error('catalogue Overture illisible');
       if (saved?.release === latest) {
         this.#write('liste', { ...saved, at: Date.now() });
         return saved.files;
       }
-      const home = `${this.catalog}/${latest}/places/place/`;
-      const { links } = await get(`${home}collection.json`);
-      const files = await Promise.all(links.filter((l) => l.rel === 'item').map(async (l) => {
-        const item = await get(new URL(l.href, home).href);
-        const url = Object.values(item.assets).map((a) => a.href).find((h) => String(h).startsWith(this.host) && h.endsWith('.parquet'));
-        if (!url) throw new Error('catalogue Overture illisible');
-        return { url, bbox: item.bbox };
-      }));
+      const files = await this.#edition(latest, signal);
       this.#clean();
       this.#write('liste', { at: Date.now(), release: latest, files });
       return files;

@@ -9,6 +9,7 @@ import { delivers } from './mail.mjs';
 import { townOf } from './names.mjs';
 import { options, setOptions } from './settings.mjs';
 import { matcher } from './sources/directories.mjs';
+import { entry } from './sources/regions.mjs';
 import { DEEP, discover, gone, guesses, own, ROLE, visit } from './web.mjs';
 
 // Territoires couverts par le registre français.
@@ -23,6 +24,7 @@ const DIG_TIME = 5 * 60_000; // la suite se fait à l'actualisation suivante
 const SITE_LIFE = 30 * 24 * 3600_000;
 const SHARED = 5; // au-delà, le site est celui d'une enseigne nationale : ses contacts ne sont pas ceux du lieu
 const READING = 55_000; // ms pour une lecture demandée d'un clic : au-delà, un proxy couperait la réponse
+const SPOT = 60; // mètres, pour une fiche d'une édition passée
 const SURE = 0.5; // confiance minimale d'Overture pour un lieu qu'aucune autre source ne connaît
 
 // La même entreprise est cherchée une fois, quel que soit le chemin qui y mène.
@@ -48,8 +50,8 @@ export class Searches {
   #reads = new Map(); // lectures demandées d'un clic
   #halt = new AbortController();
 
-  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, domains = null, portals = null, foursquare = null, archive = null, agent, log = console, web = { visit, gone, discover } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, domains, portals, foursquare, archive, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, regions = null, domains = null, portals = null, foursquare = null, archive = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, regions, domains, portals, foursquare, archive, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
     this.#tidy();
@@ -397,10 +399,11 @@ export class Searches {
       this.log.error(`${name} : ${e.message}`);
       return { error: e };
     });
-    const [registry, osm, overture, ...labels] = await Promise.all([
+    const [registry, osm, overture, regions, ...labels] = await Promise.all([
       france && use.registre ? safe(this.registry.search({ ...ask, onProgress: (n, ratio) => Object.assign(run, { count: n, ratio }) }), 'Registre français') : null,
       use.osm ? safe(this.osm.search(ask), 'OpenStreetMap') : null,
       use.overture ? safe(this.overture.search(ask), 'Overture Maps') : null,
+      this.regions && france && use.annuaires ? safe(this.regions.search(ask), 'Données régionales') : null,
       ...(france && use.annuaires ? this.labels.map((l) => safe(l.contacts(ask), l.constructor.name)) : []),
     ]);
     signal.throwIfAborted();
@@ -415,6 +418,11 @@ export class Searches {
     for (const l of labels) if (Array.isArray(l)) bySiret(list, l);
     list = join(list, osm?.companies ?? []);
     list = dedupe(join(list, overture?.companies ?? [], (o) => o.sure >= SURE));
+    if (regions?.length) {
+      const known = new Set(pairs(list, regions).map(([, r]) => r));
+      const fresh = regions.filter((r) => !known.has(r) && r.section && (!s.sections.length || s.sections.includes(r.section)) && (r.phones.length || r.emails.length || r.website)).map((r) => entry(r, s));
+      list = dedupe(join(list, fresh, (o) => o.distance <= s.radius));
+    }
     for (const r of this.db.prepare('SELECT data FROM imports WHERE search_id=? ORDER BY id').all(s.id)) list = merge(list, JSON.parse(r.data), s).list;
     list.sort((a, b) => a.distance - b.distance);
     if (list.length > MAX_LIST) {
@@ -455,18 +463,23 @@ export class Searches {
     if (this.access && france && use.annuaires) {
       for (const [c, o] of pairs(list, await calm(this.access.search({ lat, lon, radius, signal }), 'Acceslibre', []))) if (!c.website && add(c, { urls: [o.website] }, country)) write(c);
     }
-    if (this.foursquare && use.foursquare) {
-      const places = await calm(this.foursquare.search({ lat, lon, radius, signal }), 'Foursquare', []);
-      const found = pairs(list, places);
+    const complete = async (found, source) => {
       const good = new Set();
       await Promise.all(found.flatMap(([c, o]) => (lacking(c) ? o.emails : [])).map(async (e) => !ROLE.test(e) && (await delivers(e)) && good.add(e)));
       signal.throwIfAborted();
       for (const [c, o] of found) {
         if (!add(c, { emails: lacking(c) ? o.emails.filter((e) => good.has(e)) : [], phones: c.phones.length ? [] : o.phones, urls: [o.website, ...o.links.map((l) => l.url)] }, country)) continue;
-        c.sources = [...new Set([...c.sources, 'foursquare'])];
+        c.sources = [...new Set([...c.sources, source])];
         write(c);
       }
+    };
+    if (this.regions && france && use.annuaires) await complete(pairs(list, await calm(this.regions.search({ lat, lon, radius, signal }), 'Données régionales', [])), 'region');
+    if (this.overture.before && use.overture) {
+      // Même nom, même endroit : une fiche retirée depuis ne complète que le commerce qu'elle décrivait.
+      const same = ([c, o]) => distance(c.lat, c.lon, o.lat, o.lon) <= SPOT && [c.name, c.aka].some((n) => n && words(n).join(' ') === words(o.name).join(' '));
+      await complete(pairs(list, await calm(this.overture.before({ lat, lon, radius, signal }), 'Overture, édition précédente', [])).filter(same), 'overture');
     }
+    if (this.foursquare && use.foursquare) await complete(pairs(list, await calm(this.foursquare.search({ lat, lon, radius, signal }), 'Foursquare', [])), 'foursquare');
     const hosts = new Map();
     for (const c of list) {
       if (!c.website) continue;
