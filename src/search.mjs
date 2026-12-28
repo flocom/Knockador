@@ -28,6 +28,7 @@ const SPOT = 60; // mètres, pour une fiche d'une édition passée
 const SURE = 0.5; // confiance minimale d'Overture pour un lieu qu'aucune autre source ne connaît
 
 // La même entreprise est cherchée une fois, quel que soit le chemin qui y mène.
+const PROVEN = 5; // avant cette version, un nom trop courant pouvait faire accepter le site d'un confrère
 const seekKey = (c, country, hosts) => `?${DEEP}|${guesses(c, country)[0] ?? hosts?.[0]}|${c.postcode}|${c.address}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, '');
 
@@ -85,7 +86,7 @@ export class Searches {
 
   create({ label, lat, lon, country, radius, sections }) {
     const { lastInsertRowid } = this.db.prepare("INSERT INTO searches(label,lat,lon,country,radius,sections,status,created_at) VALUES(?,?,?,?,?,?,'attente',?)")
-      .run(label, lat, lon, country, radius, sections.join(''), Date.now());
+      .run(label, lat, lon, country.toUpperCase(), radius, sections.join(''), Date.now());
     this.#push(Number(lastInsertRowid));
     return this.get(Number(lastInsertRowid));
   }
@@ -534,7 +535,7 @@ export class Searches {
         if (c.emails.length || c.website) continue;
         const key = seekKey(c, country, domains.get(c));
         // Un site déjà trouvé, avec son e-mail, le reste quand la lecture progresse.
-        const past = known.get(key.replace(/^\?\d+/, `?${DEEP - 1}`), Date.now() - SITE_LIFE);
+        const past = known.get(key.replace(/^\?\d+/, `?${Math.max(PROVEN, DEEP - 1)}`), Date.now() - SITE_LIFE);
         const old = known.get(key, Date.now() - SITE_LIFE) ?? (JSON.parse(past?.data ?? 'null')?.emails.length ? past : undefined);
         const found = old ? JSON.parse(old.data) : await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c, placed) }, { agent: this.agent, signal, country, hosts: domains.get(c) ?? [] });
         signal.throwIfAborted();
@@ -588,13 +589,13 @@ export class Searches {
     await Promise.all([local().then(step), ...Array.from({ length: GUESSES }, find)]);
     await Promise.all(Array.from({ length: VISITS }, () => read(again, true)));
     // Toujours pas d'adresse, ou un site disparu : celle qu'il montrait les années passées.
-    const old = this.archive && use.archives && !this.archive.resting ? list.filter((c) => lacking(c) && !c.optout && (c.website || c.oldSite)) : [];
+    const old = this.archive && use.archives ? list.filter((c) => lacking(c) && !c.optout && (c.website || c.oldSite)) : [];
     const surt = (c) => new URL(c.website || c.oldSite).hostname.split('.').reverse().join('.');
     old.sort((a, b) => (surt(a) < surt(b) ? -1 : 1)); // des sites voisins dans l'index se cherchent ensemble
     total += old.length;
     const until = Date.now() + DIG_TIME;
     const dig = async () => {
-      for (let c; old.length && Date.now() < until && !this.archive.resting; step()) {
+      for (let c; old.length; step()) {
         c = old.shift();
         const address = c.website || c.oldSite;
         const host = new URL(address).hostname.replace(/^www\./, '');
@@ -603,6 +604,7 @@ export class Searches {
         const key = `#archive|${address}`;
         let emails = store.get(key, SITE_LIFE);
         if (!emails) {
+          if (this.archive.resting || Date.now() > until) continue; // en pause, les adresses déjà trouvées servent encore
           emails = await calm(this.archive.emails(address, { names: [c.name, c.aka].filter(Boolean), town: townOf(c).replace(/ /g, ''), signal }), 'Archives du web', null);
           if (!emails) continue;
           store.put(key, emails);

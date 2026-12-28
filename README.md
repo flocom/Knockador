@@ -51,8 +51,8 @@ uses open data, needs no API key and runs in a single Docker container on your o
   social page, phone number, name and place, and new websites are read for emails.
 - **One business at a time.** A button on each entry reads its website, or looks for one, and the web archives right away, then
   shows what it found. Below, paste the text of a page you opened yourself, such as its Facebook page: Knockador picks out the
-  email, phone number and website, and you choose what to add. Two filters list the businesses without an email, and those
-  that have a Facebook page to open.
+  email, phone number and website, and you choose what to add. Filters list the businesses without an email, and those
+  that have a contact form or a Facebook page to open.
 - **Settings.** Choose which data sources are used, whether company websites are read, and the default radius.
 - **CSV export.** Opens directly in Excel, LibreOffice or Google Sheets, and can be imported into a CRM.
 - **No API key, no `.env` file.** No Google Maps account, no Redis, no Postgres. SQLite only.
@@ -161,7 +161,8 @@ and sole traders who publish no contact details.
 - Knockador follows `robots.txt`, identifies itself, reads at most about fifteen pages per site, and does not read a site again for
   30 days unless you ask for it.
 - Some entries are sole traders, so their details are personal data. If you contact people in the European Union, GDPR
-  and local rules on cold calling and email apply to you.
+  and local rules on cold calling and email apply to you. In France, read [the CNIL rules](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique-sms-mms-et-automate-dappel)
+  first: a message related to their trade, the source of the address, and a simple way to refuse.
 
 ## FAQ
 

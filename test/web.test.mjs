@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import dns from 'node:dns';
 import http from 'node:http';
+import net from 'node:net';
 import test from 'node:test';
+import { tame } from '../src/reveal.mjs';
 import { discover, extract, forbidden, guesses, isPublic, proves, read, visit } from '../src/web.mjs';
 
 async function site(t, pages) {
@@ -80,9 +82,9 @@ test('visite : un site qui refuse les robots n’est pas lu', async (t) => {
   assert.deepEqual(s.hits, ['/robots.txt']);
 });
 
-test('visite : une page trop lourde est abandonnée', async (t) => {
-  const s = await site(t, { '/': 'x'.repeat(2_000_000) });
-  await assert.rejects(visit(s.url, s.options), /trop lourde/);
+test('visite : le début d’une page trop lourde est lu', async (t) => {
+  const s = await site(t, { '/': `<p>contact@cafe-ole.test</p><img src="data:image/png;base64,${'QUJD'.repeat(500_000)}"><p>fin@cafe-ole.test</p>` });
+  assert.deepEqual((await visit(s.url, s.options)).emails, ['contact@cafe-ole.test']);
 });
 
 test('visite : sans e-mail, d’autres pages sont lues, puis on s’arrête', async (t) => {
@@ -117,6 +119,49 @@ test('recherche du site : seulement avec une preuve', async (t) => {
   assert.deepEqual([r.site, r.emails], [s.url, ['contact@cafe-ole.test']]);
   assert.equal(await discover({ ...CAFE, siret: '99999999900012' }, options), null);
   assert.equal(await discover(CAFE, { ...options, known: async () => false }), null);
+});
+
+test('recherche du site : un site disparu a pu changer de fin d’adresse', async (t) => {
+  const s = await site(t, { '/': '4 rue de Dinan 35400 Saint-Malo contact@cafe-ole.test <a href="tel:0299000001">02 99 00 00 01</a>' });
+  const seen = [];
+  const options = { ...s.options, country: 'FR', known: async (h) => (seen.push(h), h === 'vieuxcafe.com'), origin: () => [s.url] };
+  const c = { ...CAFE, oldSite: 'http://www.vieuxcafe.fr/' };
+  assert.deepEqual((await discover(c, options)).emails, ['contact@cafe-ole.test']);
+  assert.ok(!seen.includes('vieuxcafe.fr'));
+  assert.equal(await discover({ ...c, phones: [] }, options), null, 'la rue ne suffit pas : le nom a pu être repris');
+});
+
+test('lecture : adresses écrites de façon inhabituelle', () => {
+  const read = (html) => extract(html, 'https://cafe-ole.fr/').emails;
+  assert.deepEqual(read(`<a href="mailto:contact@cafe-ole.fr">${'<span class="x">'.repeat(40)}Écrire</a>`), ['contact@cafe-ole.fr']);
+  assert.deepEqual(read('<a href="mailto:a@cafe-ole.fr, b@cafe-ole.fr?subject=x">x</a>'), ['a@cafe-ole.fr', 'b@cafe-ole.fr']);
+  assert.deepEqual(read('écrire à salut@cafeole.fr'), ['salut@cafeole.fr'], 'même nom, sans tiret');
+  assert.deepEqual(read('<meta name="description" content="Café à Saint-Malo contact@cafe-ole.fr">'), ['contact@cafe-ole.fr']);
+  assert.deepEqual(read('<script>window.x={"a":["B","bonjour@cafe-ole.fr"]}</script>'), ['bonjour@cafe-ole.fr'], 'page sans texte');
+  assert.deepEqual(read(`<p>${'mot '.repeat(200)}</p><script>window.x={"a":["B","bonjour@cafe-ole.fr"]}</script>`), []);
+  assert.deepEqual(read('votre.email@cafe-ole.fr'), []);
+  assert.deepEqual(read('<a href="mailto:cafe-ole-invente@orange.fr.un">x</a>'), ['cafe-ole-invente@orange.fr']);
+  const start = Date.now();
+  assert.deepEqual(read(`<a href="mailto:${'a'.repeat(60_000)}">x</a> contact@cafe-ole.fr`), ['contact@cafe-ole.fr']);
+  assert.ok(Date.now() - start < 700);
+});
+
+test('visite : balises, blocs et mots sans fin sont écartés avant la lecture', async (t) => {
+  for (const unit of ['<a href="x" ', '<meta name="description" ', '<script>', '<!--x>', '<a href=x <script></script>', 'a.']) {
+    const s = await site(t, { '/': `<p>contact@cafe-ole.test</p>${unit.repeat(1_000_000 / unit.length)}` });
+    const start = Date.now();
+    assert.deepEqual((await visit(s.url, s.options)).emails, ['contact@cafe-ole.test'], unit);
+    assert.ok(Date.now() - start < 4000, unit);
+  }
+  assert.equal(tame('<p title="a<b">1 < 2</p><a href="x">é</a>'), '<p title="a<b">1 < 2</p><a href="x">é</a>');
+});
+
+test('lecture : un serveur qui change de protocole ne fait pas attendre pour toujours', async (t) => {
+  const s = net.createServer((c) => c.on('error', () => {}).once('data', () => c.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')));
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  t.after(() => s.close());
+  const late = new Promise((_, no) => setTimeout(no, 3000, new Error('figé')).unref());
+  await assert.rejects(Promise.race([read(`http://127.0.0.1:${s.address().port}/`, { agent: 'x', any: true, resolve: undefined }), late]), /coupée/);
 });
 
 test('visite : une page piégée ne bloque pas le serveur', async (t) => {

@@ -27,6 +27,29 @@ const base64 = (s) => {
   return /^[\x20-\x7e]{5,300}$/.test(t) ? t : '';
 };
 
+/**
+ * Rend une page sûre à analyser. Des milliers de balises ou de blocs jamais refermés, ou un mot d'un million de lettres,
+ * rendraient chaque recherche interminable, sans que l'arrêt forcé puisse agir.
+ */
+export function tame(html) {
+  const parts = html.replace(/[a-z0-9+/=._%-]+/gi, (s) => (s.length < 1000 ? s : '')).split('>');
+  const end = parts.length - 1;
+  const text = parts.map((p, i) => {
+    const first = p.indexOf('<');
+    if (first < 0) return p;
+    if (i === end) return p.replaceAll('<', ' ');
+    if (p.length - first < 1000) return p;
+    const last = p.lastIndexOf('<');
+    return p.slice(0, last).replaceAll('<', ' ') + p.slice(last);
+  }).join('>');
+  const closed = { '!--': text.lastIndexOf('-->') };
+  for (const m of text.matchAll(/<\/(script|style|noscript|template|svg|nav|footer)\b/gi)) closed[m[1].toLowerCase()] = m.index;
+  return text.replace(/<(!--|(?:script|style|noscript|template|svg|nav|footer)\b)/gi, (s, name, at) => ((closed[name.toLowerCase()] ?? -1) > at ? s : ` ${name}`));
+}
+
+/** Page sans ses commentaires ni ces blocs. Ce retrait peut laisser des balises ouvertes, d'où les nettoyages. */
+export const strip = (html, blocks = 'script|style|noscript|template|svg') => tame(tame(html.replace(/<!--[\s\S]*?-->/g, ' ')).replace(new RegExp(`<(${blocks})\\b[\\s\\S]*?<\\/\\1\\s*>`, 'gi'), ' '));
+
 /** Les adresses cachées d'une page, en clair. « decode » traduit les entités HTML. */
 export function reveal(html, decode) {
   const out = [];
@@ -53,9 +76,10 @@ export function reveal(html, decode) {
   // Adresse coupée en deux attributs
   each(/<[a-z][^>]{0,600}?\bdata-(?:user|name|login|local|account|part1|before|u)\s*=\s*["']([\w.+-]{1,64})["'][^>]{0,300}?\bdata-(?:domain|host|website|part2|after|d)\s*=\s*["']@?([a-z0-9.-]+\.[a-z]{2,24})["']/gi, (m) => `${m[1]}@${m[2]}`);
 
-  for (const [, raw] of [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].slice(0, 80)) out.push(...scripts(raw, decode));
+  const bare = strip(html).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').length < 400;
+  for (const [, raw] of [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].slice(0, 80)) out.push(...scripts(raw, decode), ...(bare ? quoted(raw) : []));
 
-  const text = decode(html.replace(/<(script|style|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' '));
+  const text = decode(strip(html, 'script|style|svg').replace(/<[^>]*>/g, ' '));
   // « info [at] exemple [point] fr », « info (arobase) exemple.fr »
   each(/([a-z0-9][\w.+-]{0,63})\s*[[({<]\s*(?:at|arobase?|arrobas[ae]?|@|chez|a)\s*[\])}>]\s*([a-z0-9-]+(?:\s*(?:\.|[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>])\s*[a-z0-9-]+){1,3})/gi, (m) => `${m[1]}@${m[2].replace(/\s*[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>]\s*/gi, '.').replace(/\s/g, '')}`, text);
   // Texte écrit à l'envers et retourné par le style
@@ -75,6 +99,13 @@ export function scripts(code, decode) {
   // Joomla : addy = 'info@'; addy = addy + 'exemple.fr';
   for (const m of s.matchAll(/(\w+)\s*=\s*["']([\w.+-]+@)["']\s*;\s*\1\s*=\s*\1\s*\+\s*["']([a-z0-9.-]+)["']/gi)) out.push(m[2] + m[3]);
   return out.slice(0, 60);
+}
+
+/** Texte affiché, rangé tel quel dans les données d'un site construit en JavaScript (Canva, Next.js, Nuxt…) : l'adresse est seule entre guillemets. */
+export function quoted(code) {
+  if (!/@|\\u0040/.test(code)) return [];
+  const s = code.replace(/\\u0040/gi, '@').replace(/\\+[nrt]/g, ' ').replace(/\\+(["'/])/g, '$1');
+  return [...new Set([...s.matchAll(/[[,:]\s*["']\s*([a-z0-9][\w.+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,24})\s*["']/gi)].map((m) => m[1]))].slice(0, 20);
 }
 
 /** Pages où chaque technologie range les coordonnées. */

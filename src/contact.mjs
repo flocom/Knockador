@@ -27,10 +27,12 @@ export function phone(raw, country = '') {
 }
 
 const EMAIL = /^[a-z0-9][a-z0-9._%+-]{0,63}@([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
-const FAKE = /@(.*\.)?(domaine?|example|exemple|email|mail|mysite|monsite|votre-?(site|domaine)|yourdomain|sentry|wixpress|sentry-next|company|test|site|adresse|mondomaine|xxx+)\.[a-z]+$|^(utilisateur|user|username|votre-?(nom|email|adresse)|your-?(name|email)|nom|prenom|name|email|exemple|example|john\.?doe|jane\.?doe|j(ean)?\.?dupont|f\.?dupont|(nom\.?prenom|prenom\.?nom)|(mon|ton|votre)-?(e?mail|adresse)|you|vous|xxx+)@|@(sentry\.io|.*\.wixpress\.com)$|\.(png|jpe?g|webp|svg|gif|avif|css|m?js|woff2?)$|^[0-9a-f]{24,}@/;
+const FAKE = /@(.*\.)?(domaine?|ex|example|exemple|email|mail|mysite|monsite|votre-?(site|domaine)|yourdomain|sentry|wixpress|sentry-next|company|test|site|adresse|mondomaine|xxx+)\.[a-z]+$|^(utilisateur|user|username|votre[-._]?(nom|e-?mail|adresse)|your-?(name|email)|nom|prenom|name|email|exemple|example|john\.?doe|jane\.?doe|j(ean)?\.?dupont|f\.?dupont|(nom\.?prenom|prenom\.?nom)|(mon|ton|votre)-?(e?mail|adresse)|you|vous|xxx+)@|@(sentry\.io|.*\.wixpress\.com)$|\.(png|jpe?g|webp|svg|gif|avif|css|m?js|woff2?)$|^[0-9a-f]{24,}@/;
+
+const GLUED = /(@(?:gmail\.com|icloud\.com|(?:orange|wanadoo|free|sfr|laposte|hotmail|yahoo|outlook|live)\.fr))\.[a-z]+$/; // « nom@orange.fr.Un devis ? »
 
 export function email(raw) {
-  const s = String(raw ?? '').trim().toLowerCase().replace(/^mailto:/, '').replace(/\?.*$/, '').replace(/^[.\-_]+|[.\-_]+$/g, '');
+  const s = String(raw ?? '').trim().toLowerCase().replace(/^mailto:/, '').replace(/\?.*$/, '').replace(/^[.\-_]+|[.\-_]+$/g, '').replace(GLUED, '$1');
   return EMAIL.test(s) && !FAKE.test(s) ? s : '';
 }
 

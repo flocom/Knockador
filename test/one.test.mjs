@@ -131,8 +131,8 @@ test('par le réseau : connexion exigée, erreurs claires, source non falsifiabl
   for (const p of ['lire', 'completer', 'retirer']) assert.equal((await call(`recherches/${id}/${p}`, { key: 'a', emails: ['x@gmail.com'] })).status, 409);
 });
 
-test('filtres : sans e-mail, et avec une page Facebook à ouvrir', () => {
-  const list = [row('1', { name: 'A', emails: ['a@b.test'] }), row('2', { name: 'B' }), row('3', { name: 'C', links: [{ name: 'Facebook', url: 'https://facebook.com/c' }] })];
+test('filtres : sans e-mail, avec un formulaire ou une page Facebook à ouvrir', () => {
+  const list = [row('1', { name: 'A', emails: ['a@b.test'] }), row('2', { name: 'B' }), row('3', { name: 'C', links: [{ name: 'Facebook', url: 'https://facebook.com/c' }] }), row('4', { name: 'D', form: 'https://d.test/contact' })];
   const keys = (contact) => filter(list, { contact }).map((c) => c.key);
-  assert.deepEqual([keys('noemail'), keys('facebook')], [['2', '3'], ['3']]);
+  assert.deepEqual([keys('noemail'), keys('facebook'), keys('form')], [['2', '3', '4'], ['3'], ['4']]);
 });

@@ -81,10 +81,20 @@ test('page : adresse d’un autre domaine, seulement si elle est bien de l’ent
 
 test('preuve : un site au nom de l’entreprise peut se contenter du code postal et de la ville', () => {
   const c = row('x', { name: 'Reno Bat Go', siret: '12345678900012' });
-  assert.ok(proves(c, 'Nous trouver : 35 400 Saint-Malo', [], 'FR', true));
+  assert.ok(proves(c, 'Nous trouver : 35 400 Saint-Malo', [], 'FR', 'reno-bat-go.fr'));
   assert.ok(!proves(c, 'Nous trouver : 35400 Saint-Malo', [], 'FR'));
-  assert.ok(!proves(c, '35400 Saint-Malo — RCS 987 654 321', [], 'FR', true));
-  assert.ok(!proves(c, '35400 Saint-Malo, 44000 Nantes, 35000 Rennes, 56000 Vannes', [], 'FR', true));
+  assert.ok(!proves(c, '35400 Saint-Malo — RCS 987 654 321', [], 'FR', 'reno-bat-go.fr'));
+  assert.ok(!proves(c, '35400 Saint-Malo, 44000 Nantes, 35000 Rennes, 56000 Vannes', [], 'FR', 'reno-bat-go.fr'));
+  // Un métier et une ville ne désignent personne : c'est peut-être le site d'un confrère.
+  const psy = row('p', { name: 'Psychologue Saint-Malo - Zoé Untel' });
+  assert.ok(!proves(psy, '35400 Saint-Malo', [], 'FR', 'psychologue-saint-malo.fr'));
+  assert.ok(!proves(psy, 'Jean Autre, 35400 Saint-Malo', [], 'FR', 'psychologue-saint-malo.fr'));
+  assert.ok(proves(psy, 'Zoé Untel, 35400 Saint-Malo', [], 'FR', 'psychologue-saint-malo.fr'));
+  assert.ok(proves(psy, '35400 Saint-Malo', [], 'FR', 'zoeuntel.fr'));
+  // La ville écrite à la fin de l'adresse ne fait pas partie de la rue.
+  const port = row('r', { name: 'X', address: '12 rue du Grand Quai Saint-Malo' });
+  assert.ok(proves(port, '12, rue du Grand Quai, 35400 Saint-Malo', [], 'FR'));
+  assert.ok(!proves(port, '12, rue du Grand Quai, 35400 Saint-Malo', [], 'FR', '', true));
 });
 
 test('page chez un portail : les contacts du portail sont écartés', () => {

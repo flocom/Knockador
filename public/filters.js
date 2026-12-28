@@ -17,11 +17,11 @@ export function showPhone(p, lang = 'fr') {
 }
 
 export const reachable = (c) => !!(c.phones.length || c.emails.length || c.links.length || c.form);
-const CONTACT = { any: reachable, phone: (c) => c.phones.length, email: (c) => c.emails.length, noemail: (c) => !c.emails.length, facebook: (c) => !c.emails.length && c.links.some((l) => l.name === 'Facebook') };
+const CONTACT = { any: reachable, phone: (c) => c.phones.length, email: (c) => c.emails.length, noemail: (c) => !c.emails.length, form: (c) => !c.emails.length && c.form, facebook: (c) => !c.emails.length && c.links.some((l) => l.name === 'Facebook') };
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** f : { q, section, contact (any, phone, email, noemail, facebook), nosite, staff, optout } */
+/** f : { q, section, contact (any, phone, email, noemail, form, facebook), nosite, staff, optout } */
 export function filter(list, f) {
   const terms = fold(f.q).split(/\s+/).filter(Boolean);
   return list.filter((c) => {

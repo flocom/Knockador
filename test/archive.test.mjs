@@ -137,6 +137,13 @@ test('recherche : Foursquare puis les archives complètent la liste', async () =
   assert.deepEqual([got.v.emails, got.v.sources], [['salon@vert.test'], ['osm', 'foursquare']]);
   assert.deepEqual(asked, ['https://bleu.test/'], 'jamais pour un site qui refuse les robots');
   assert.equal(s.get(id).status, 'fini');
+  // Archives en pause : l'adresse trouvée la première fois n'est pas perdue à l'actualisation, et rien n'est redemandé.
+  s.db.prepare("INSERT OR REPLACE INTO sites VALUES('#archive|https://bleu.test/',?,?)").run(Date.now(), JSON.stringify(['atelierbleu@gmail.com']));
+  s.archive.resting = true;
+  s.again(id);
+  await until(() => s.idle);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(s.companies(id).find((c) => c.key === 'b').emails, got.b.emails);
 });
 
 /** Fichier Parquet sans compression : une page par colonne, valeurs à la suite. */

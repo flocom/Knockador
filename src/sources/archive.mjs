@@ -6,6 +6,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { TABLES } from '../data/archives.mjs';
 import { getBytes, sleep } from '../net.mjs';
+import { tame } from '../reveal.mjs';
 import { extract, limited } from '../web.mjs';
 
 const CHUNK = 131_072; // taille des tranches de la table des matières
@@ -57,7 +58,7 @@ export class Archive {
         seen.add(path);
         if (seen.size > PAGES || (path === '/' && seen.size > 1 && !own)) break; // l'accueil ne sert qu'à défaut d'une page de contact
         const html = page(await this.#get(p.filename, Number(p.offset), Number(p.offset) + Number(p.length) - 1, signal));
-        const x = safe(() => limited(() => extract(html, p.url, { names, town, legal: worth(p.url) === 1, close: worth(p.url) === 0 })));
+        const x = safe(() => limited(() => extract(tame(html), p.url, { names, town, legal: worth(p.url) === 1, close: worth(p.url) === 0 })));
         if (x?.emails.length) return x.emails;
       }
     }

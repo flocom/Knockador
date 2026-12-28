@@ -58,6 +58,18 @@ export function explained(rest, words) {
   return false;
 }
 
+const PLAIN = [...COMMON, ...LINKS, ...TRADES.flatMap(([, s]) => s.split(' ')), ...'psychotherapeute psy therapie therapeute gestalt sophrologue sophrologie hypnose naturopathe kinesitherapeute orthophoniste infirmier medical massage bien etre voyage voyages'.split(' ')];
+/**
+ * L'adresse du site porte-t-elle un nom propre à l'entreprise ? « psychologue-ville.fr » peut appartenir à n'importe quel confrère :
+ * la page doit alors montrer le nom en toutes lettres.
+ */
+export function proper(c, host, page) {
+  const site = host.replace(/^www\./, '').replace(/\.[a-z]+$/, '').replace(/[^a-z0-9]/g, '');
+  const town = townOf(c).split(' ').filter(Boolean);
+  const words = new Set([...PLAIN, ...town, town.join('')]);
+  return [...cores(c)].some(([n, all]) => n.length >= 6 && !explained(n, words) && (site.includes(n) || (all.length > 1 && all.length < 5 && page.includes(` ${all.join(' ')} `))));
+}
+
 /** Une adresse e-mail et un site (ou un nom) ont-ils un mot propre en commun ? */
 export function kin(names, mail, town = '') {
   const strip = (s) => {

@@ -34,7 +34,7 @@ const EN = {
   'Page de contact': 'Contact page', 'Voir sur Google Maps': 'View on Google Maps', 'À vérifier : « {name} » à la même adresse': 'To check: “{name}” at the same address', 'Aussi connue comme « {name} »': 'Also known as “{name}”',
   'E-mail partagé avec': 'Email shared with', 'E-mail partagé avec « {name} »': 'Email shared with “{name}”',
   // Une seule entreprise
-  'Sans e-mail': 'Without email', 'Sans e-mail, avec page Facebook': 'Without email, with a Facebook page', 'Chercher l’e-mail': 'Find the email', 'Compléter': 'Add contacts',
+  'Sans e-mail': 'Without email', 'Sans e-mail, avec formulaire de contact': 'Without email, with a contact form', 'Sans e-mail, avec page Facebook': 'Without email, with a Facebook page', 'Chercher l’e-mail': 'Find the email', 'Compléter': 'Add contacts',
   'Lecture par Knockador': 'Read by Knockador', 'Relire': 'Read again', 'Page que vous ouvrez vous-même': 'A page you open yourself',
   'Knockador ne lit pas Facebook ni Google Maps à votre place : ils l’interdisent. Ouvrez la page, sélectionnez tout, copiez, puis revenez coller ici.': 'Knockador does not read Facebook or Google Maps for you: they do not allow it. Open the page, select all, copy, then come back and paste here.',
   'Coller le texte copié': 'Paste the copied text', 'Ou collez ici le texte de la page, ou juste une adresse e-mail': 'Or paste the text of the page here, or just an email address', 'Texte copié': 'Copied text',

@@ -28,7 +28,7 @@ affiche ce qu'il trouve. Il ne lit pas Facebook, qui l'interdit : ouvrez la page
 fiche. Knockador en sort l'e-mail, le téléphone et le site, et vous choisissez ce que vous ajoutez. Le texte collé n'est pas
 gardé. Vos ajouts restent après une actualisation et peuvent se retirer.
 
-Les filtres **Sans e-mail** et **Sans e-mail, avec page Facebook** montrent les fiches à compléter, et le bouton **Suivante sans
+Les filtres **Sans e-mail**, **Sans e-mail, avec formulaire de contact** et **Sans e-mail, avec page Facebook** montrent les fiches à compléter, et le bouton **Suivante sans
 e-mail** les enchaîne.
 
 ## Réglages
@@ -120,6 +120,7 @@ docker compose build --pull && docker compose up -d
 - Les entreprises opposées à l'usage commercial de leurs données sont masquées de la liste et de l'export, sauf demande.
 - Une grande zone dense prend plusieurs minutes, car les services gratuits limitent le nombre d'appels.
 - Certaines entreprises sont des personnes : leurs données relèvent du RGPD.
+- Avant d'écrire à des professionnels, lisez [les règles de la CNIL](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique-sms-mms-et-automate-dappel) : un message en rapport avec leur métier, l'origine de l'adresse indiquée, et un moyen simple de refuser.
 
 ## Développement
 
