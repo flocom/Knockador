@@ -1,4 +1,5 @@
 // Annuaires officiels français de professionnels labellisés : ils donnent les contacts avec le SIRET.
+import { email, phone } from '../contact.mjs';
 import { distance } from '../geo.mjs';
 import { getJson, pace } from '../net.mjs';
 
@@ -56,5 +57,60 @@ export class Schools {
     const where = `within_distance(position,geom'POINT(${lon} ${lat})',${Math.ceil(radius)}m) and mail is not null and siren_siret is not null`;
     const rows = await getJson(`${this.base}/exports/json?${new URLSearchParams({ select: 'siren_siret,mail,telephone,web', where })}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
     return rows.map((r) => ({ siret: String(r.siren_siret), phones: [r.telephone], emails: [r.mail], urls: [r.web] }));
+  }
+}
+
+const parse = (s) => {
+  try {
+    return JSON.parse(s || '[]');
+  } catch {
+    return [];
+  }
+};
+
+/** Services publics : mairies, missions locales, CCAS… (annuaire de l'administration, DILA), par code postal. */
+export class Services {
+  constructor({ base = 'https://api-lannuaire.service-public.gouv.fr/api/explore/v2.1/catalog/datasets/api-lannuaire-administration', agent, wait } = {}) {
+    Object.assign(this, { base, agent, wait });
+  }
+
+  async #ask(select, filter, postcodes, signal) {
+    const list = [...postcodes].filter((p) => /^\d{5}$/.test(p)).slice(0, 60);
+    if (!list.length) return [];
+    const where = `${filter} and (${list.map((p) => `adresse like "${p}"`).join(' or ')})`;
+    return getJson(`${this.base}/exports/json?${new URLSearchParams({ select, where })}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
+  }
+
+  /** Sites des mairies de ces codes postaux. */
+  async halls({ postcodes, signal }) {
+    const rows = await this.#ask('site_internet', 'nom like "Mairie*" and site_internet is not null', postcodes, signal);
+    return [...new Set(rows.flatMap((r) => parse(r.site_internet).map((x) => x.valeur)).filter(Boolean))];
+  }
+
+  async contacts({ postcodes, signal }) {
+    const rows = await this.#ask('nom,siret,adresse,adresse_courriel,telephone', 'adresse_courriel is not null', postcodes, signal);
+    return rows.map((r) => ({ siret: r.siret ?? '', postcode: parse(r.adresse)[0]?.code_postal ?? '', person: '', names: [String(r.nom ?? '').split(' - ')[0]], phones: parse(r.telephone).map((t) => phone(t.valeur, 'FR')).filter(Boolean), email: email(String(r.adresse_courriel).split(/[;,\s]/)[0]), fit: () => false })).filter((r) => r.email);
+  }
+}
+
+/** Hôtels, campings et résidences classés (Atout France, licence ouverte) : leur site officiel. */
+export class Hotels {
+  #saved = null;
+
+  constructor({ url = 'https://data.classement.atout-france.fr/static/exportHebergementsClasses/hebergements_classes.csv', agent } = {}) {
+    Object.assign(this, { url, agent });
+  }
+
+  async contacts({ postcodes, signal }) {
+    if (!this.#saved || Date.now() - this.#saved.at > 24 * 3600_000) {
+      const limit = AbortSignal.timeout(60_000);
+      const res = await fetch(this.url, { headers: { 'User-Agent': this.agent }, signal: signal ? AbortSignal.any([signal, limit]) : limit });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const [head, ...rows] = (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.split(';'));
+      const [name, code, site] = ['NOM COMMERCIAL', 'CODE POSTAL', 'SITE INTERNET'].map((t) => head.indexOf(t));
+      if (name < 0 || code < 0 || site < 0) throw new Error('fichier illisible');
+      this.#saved = { at: Date.now(), rows: rows.filter((r) => r[site]?.length > 4).map((r) => ({ name: r[name], postcode: r[code], url: r[site] })) };
+    }
+    return this.#saved.rows.filter((r) => postcodes.has(r.postcode));
   }
 }

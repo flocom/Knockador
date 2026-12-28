@@ -154,13 +154,13 @@ test('contacts : sites visités une seule fois, enseignes nationales évitées, 
   const { id } = s.create(place('CA'));
   await until(() => s.idle);
   const by = Object.fromEntries(s.companies(id).map((c) => [c.key, c]));
-  assert.deepEqual(seen.sort(), ['https://a.fr/', 'https://mort.fr/', 'https://panne.fr/']);
+  assert.deepEqual(seen.sort(), ['https://a.fr/', 'https://mort.fr/', 'https://panne.fr/', 'https://panne.fr/']);
   assert.deepEqual([by.a.emails, by.a.phones, by.a.links[0].name, by.a.form], [['info@a.fr'], ['+33299000001'], 'Instagram', 'https://a.fr/contact']);
   assert.deepEqual([by.mort.website, by.mort.oldSite], ['', 'https://mort.fr/']);
   assert.equal(by.panne.website, 'https://panne.fr/');
   s.again(id);
   await until(() => s.idle);
-  assert.equal(seen.length, 4); // seul le site en panne est retenté
+  assert.equal(seen.length, 6); // seul le site en panne est retenté, deux fois
 });
 
 test('contacts : le site des commerces sans site est cherché, une seule fois, et pas pour les refus de prospection', async () => {

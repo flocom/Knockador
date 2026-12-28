@@ -41,7 +41,7 @@ test('réglages : une base désactivée n’est pas interrogée, les sites non p
     await until(() => s.idle);
     return { seen: asked.toSorted(), ...s.get(id) };
   };
-  assert.deepEqual((await run({})).seen, ['annuaires', 'osm', 'overture', 'registre', 'rge', 'site', 'trouver']);
+  assert.deepEqual((await run({})).seen, ['annuaires', 'osm', 'overture', 'registre', 'rge', 'site', 'site', 'trouver']); // un site en panne est retenté à la fin
   assert.deepEqual((await run({ registre: false, annuaires: false, sites: false, trouver: false })).seen, ['osm', 'overture']);
   const none = await run({ registre: false, osm: false, overture: false, annuaires: false });
   assert.deepEqual([none.seen, none.status, none.total], [[], 'fini', 0]);
@@ -65,13 +65,13 @@ test('deux files : une nouvelle liste n’attend pas la lecture des sites de la 
   assert.deepEqual([s.settings.sites, s.forget().sites], [1, 0]);
 });
 
-test('doublons : même nom et même téléphone à quelques pas, jamais deux sociétés distinctes', () => {
+test('doublons : même nom et même téléphone à quelques pas', () => {
   const p = { phones: ['+33299000001'] };
   const list = dedupe([
     row('Le Studio', { ...p, key: '1' }), row('LE STUDIO', { ...p, key: '2', siret: '1', emails: ['a@b.fr'], sources: ['registre', 'osm'] }), row('Le Studio', { ...p, key: '3', lat: 48.66 }),
-    row('Temporis', { ...p, key: '4', siret: '2' }), row('Temporis', { ...p, key: '5', siret: '3' }), row('Autre', { ...p, key: '6' }), row('Le Studio', { key: '7' }),
+    row('Intérim Zéphyr', { ...p, key: '4', siret: '2' }), row('Intérim Zéphyr', { ...p, key: '5', siret: '3' }), row('Cabinet', { ...p, key: '6', section: 'M' }), row('Le Studio', { key: '7', lat: 48.652 }),
   ]);
-  assert.deepEqual(list.map((c) => c.key), ['2', '3', '4', '5', '6', '7']);
+  assert.deepEqual(list.map((c) => c.key), ['2', '3', '4', '6', '7']);
   assert.deepEqual([list[0].emails, list[0].phones], [['a@b.fr'], ['+33299000001']]);
 });
 

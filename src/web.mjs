@@ -7,10 +7,12 @@ import { BlockList, isIP } from 'node:net';
 import vm from 'node:vm';
 import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
 import { email, link, phone, platform } from './contact.mjs';
+import { FORMS, cores, flat, kin, townOf } from './names.mjs';
 import { sleep } from './net.mjs';
 import { places, reveal, scripts, wordpress, wordpressPages } from './reveal.mjs';
 
 const MAX = 1_500_000;
+export const DEEP = 2; // à augmenter quand la lecture progresse : les sites restés sans e-mail sont alors relus
 const BUDGET = 30_000; // ms par site
 const SEARCH = 15_000; // ms pour trouver le site d'une entreprise
 const PATIENCE = 800; // ms de calcul par page : au-delà, la page est piégée ou illisible
@@ -35,24 +37,57 @@ export function isPublic(ip) {
   return v === 6 && GLOBAL6.check(ip, 'ipv6') && !PRIVATE.check(ip, 'ipv6');
 }
 
+const resolver = new dns.promises.Resolver({ timeout: 3000, tries: 2 });
+
+/**
+ * Adresses d'un site. Le résolveur du système ne traite que quatre demandes à la fois : quelques sites morts
+ * suffiraient à bloquer tous les autres. Il ne sert donc que de secours.
+ */
+async function addresses(host) {
+  let error;
+  for (const [ask, family] of [['resolve4', 4], ['resolve6', 6]]) {
+    try {
+      return (await resolver[ask](host)).map((address) => ({ address, family }));
+    } catch (e) {
+      error ??= e;
+      if (e.code === 'ENOTFOUND') throw e;
+      if (e.code !== 'ENODATA') return dns.promises.lookup(host, { all: true });
+    }
+  }
+  throw Object.assign(error, { code: 'ENOTFOUND' });
+}
+
+// Des milliers de boutiques partagent les mêmes serveurs, qui refusent les demandes trop rapprochées : chacun son tour.
+const TURN = 200;
+const turns = new Map();
+function turn(ip) {
+  const now = Date.now();
+  if (turns.size > 5000) for (const [k, at] of turns) if (at < now) turns.delete(k);
+  const at = Math.max(now, turns.get(ip) ?? 0);
+  turns.set(ip, at + TURN);
+  return at - now;
+}
+
 function lookup(host, options, done) {
-  dns.lookup(host, { all: true, family: options.family }, (err, list) => {
+  addresses(host).then((list) => [null, list], (e) => [e]).then(([err, list]) => {
     if (err) return done(err);
     const ok = list.filter((a) => isPublic(a.address));
     if (!ok.length) return done(Object.assign(new Error('adresse privée'), { code: 'EPRIVATE' }));
-    return options.all ? done(null, ok) : done(null, ok[0].address, ok[0].family);
+    const go = () => (options.all ? done(null, ok) : done(null, ok[0].address, ok[0].family));
+    const wait = turn(ok[0].address);
+    return wait ? void setTimeout(go, wait) : go();
   });
 }
 
 /** Lit une page. Rend { url, status, type, text }. */
-export async function read(address, { agent, signal, resolve = lookup, limit = 9000, any = false, types = /html|text\/plain/i }) {
+export async function read(address, { agent, signal, resolve = lookup, limit = 9000, any = false, types = /html|text\/plain/i, lax = false }) {
   const stop = AbortSignal.any([signal, AbortSignal.timeout(limit)].filter(Boolean));
   let url = address;
   for (let hop = 0; hop < 5; hop++) {
     const u = new URL(url);
     if (!any && u.port && !['80', '443'].includes(u.port)) throw new Error('port refusé');
     if (isIP(u.hostname.replace(/^\[|\]$/g, '')) && !any) throw new Error('adresse refusée');
-    const r = await one(u, agent, stop, resolve, types);
+    const r = await one(u, agent, stop, resolve, types, lax);
     if (r.status >= 300 && r.status < 400 && r.location) {
       const next = new URL(r.location, u).href;
       url = any ? next : link(next);
@@ -64,14 +99,14 @@ export async function read(address, { agent, signal, resolve = lookup, limit = 9
   throw new Error('trop de redirections');
 }
 
-function one(u, agent, signal, resolve, types) {
+function one(u, agent, signal, resolve, types, lax) {
   return new Promise((ok, no) => {
     const req = (u.protocol === 'https:' ? https : http).get(u, {
-      lookup: resolve, signal, agent: false,
+      lookup: resolve, signal, agent: false, rejectUnauthorized: !lax,
       headers: { 'User-Agent': agent, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.8', 'Accept-Language': 'fr,en;q=0.7', 'Accept-Encoding': 'gzip, br, deflate' },
     }, (res) => {
       const type = String(res.headers['content-type'] ?? '');
-      const out = { status: res.statusCode, location: res.headers.location, type, text: '' };
+      const out = { status: res.statusCode, location: res.headers.location, after: Number(res.headers['retry-after']) || 0, type, text: '' };
       if ((out.status >= 300 && out.status < 400) || (type && !types.test(type))) {
         res.destroy();
         return ok(out);
@@ -105,6 +140,31 @@ function one(u, agent, signal, resolve, types) {
     });
     req.on('error', no);
   });
+}
+
+const CERT = /CERT|SELF_SIGNED|UNABLE_TO|ALTNAME/;
+
+/** Première écriture de l'adresse qui répond : beaucoup de vieux sites n'ont que http, que www, ou un certificat périmé. */
+async function reach(address, ask, signal) {
+  const u = new URL(address);
+  const change = (key, value) => Object.assign(new URL(address), { [key]: value }).href;
+  const www = change('hostname', u.hostname.startsWith('www.') ? u.hostname.slice(4) : `www.${u.hostname}`);
+  const list = [[address, false]];
+  let first;
+  for (let i = 0; i < list.length && i < 4; i++) {
+    try {
+      return { url: list[i][0], page: await ask(...list[i]) };
+    } catch (e) {
+      signal?.throwIfAborted();
+      first ??= e;
+      if (i || e.code === 'EPRIVATE' || u.port) continue;
+      // Rien n'est envoyé à ces sites, on y lit une page publique : un certificat périmé ne met personne en danger.
+      if (CERT.test(e.code)) list.push([address, true]);
+      else if (e.code === 'ENOTFOUND') list.push([www, false]);
+      else list.push([change('protocol', u.protocol === 'https:' ? 'http:' : 'https:'), false], [www, false]);
+    }
+  }
+  throw first;
 }
 
 /** robots.txt : ce chemin est-il interdit à tous les robots ? */
@@ -144,18 +204,43 @@ const unescape = (s) => {
   }
 };
 
-const FREE = /@(gmail|googlemail|orange|wanadoo|free|sfr|laposte|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|bbox|neuf|numericable|aol|gmx|bluewin|sunrise|videotron|bell|sympatico|protonmail|proton|skynet|telenet|web|t-online|libero|btinternet)\./;
+export const FREE = /@(gmail|googlemail|orange|wanadoo|free|sfr|laposte|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|bbox|neuf|numericable|aol|gmx|bluewin|sunrise|videotron|bell|sympatico|protonmail|proton|skynet|telenet|web|t-online|libero|btinternet)\./;
 // Adresses réservées aux demandes juridiques ou techniques : inutiles pour joindre l'entreprise.
-const ROLE = /^(data|legal|abuse|webmaster|hostmaster|postmaster|lopd|dsar)@|^[^@]*(\bdpo\b|dpo_|_dpo|rgpd|gdpr|privacy|donnees[-_.]?perso|data[-_.]?protection|protection[-_.]?(des[-_.]?)?donnees|whistle|compliance|ethic|ethique|no-?reply|ne-?pas-?repondre)[^@]*@/;
+const ROLE = /^(data|legal|abuse|rss?i|security|webmaster|hostmaster|postmaster|lopd|dsar)@|^[^@]*(\bdpo\b|dpo_|_dpo|rgpd|gdpr|privacy|donnees[-_.]?perso|data[-_.]?protection|protection[-_.]?(des[-_.]?)?donnees|whistle|compliance|ethic|ethique|no-?reply|ne-?pas-?repondre|exercice|marketplace|retractation)[^@]*@|@(.*\.)?(cm2c|apst|cnil|bloctel|[a-z-]*mediat[a-z-]*|ovh|ovhcloud|ionos|1and1|gandi|o2switch|hostinger|infomaniak|planethoster|lws|amen|wix|squarespace|webflow|shopify|wordpress|jimdo|webnode|e-monsite|simplebo|linkeo|solocal)\./;
 // Une fin inconnue trahit une adresse collée au mot suivant dans le texte.
+// Hébergeur, agence web, médiateur… : leur adresse figure souvent sur les sites de leurs clients.
+const OTHERS = /h[ée]berg|r[ée]alis|conception|cr[ée]ation|cr[ée]é|webmaster|agence web|d[ée]velopp|cr[ée]dits?|propuls|m[ée]diat|cnil|d[ée]l[ée]gu|donn[ée]es perso|r[ée]tract|template|th[eè]me/i;
+const OWNER = /[ée]diteur|[ée]dit[ée]|propri[ée]taire|publication|responsable|si[eè]ge|raison sociale|siret|rcs/i;
 const TLD = /\.([a-z]{2}|com|net|org|info|biz|pro|bzh|paris|alsace|corsica|immo|shop|store|online|site|studio|agency|cafe|bio|app|dev|cloud|digital|design|events|fitness|restaurant|coop|travel|xyz|club|group|global|solutions|services|consulting|media|photo|photography|boutique|fashion|beauty|clinic|dental|legal|tech|architecte|notaires|avocat|wine|vin|hotel|london|swiss|quebec|test)$/;
+const REGION = new Intl.DisplayNames(['en'], { type: 'region' });
+/** Fin d'adresse qui existe : sinon c'est du texte mal déchiffré. */
+const real = (e) => {
+  const end = e.slice(e.lastIndexOf('.') + 1).toUpperCase();
+  return end.length !== 2 || ['UK', 'EU'].includes(end) || REGION.of(end) !== end;
+};
 const MORE = /contact|joindre|confidential|privacy|donn[eé]es|cgv|conditions|propos|about|qui[-_ ]sommes|[eé]quipe|infos?[-_ ]?prat|devis|reserv|r[eé]serv/i;
 const FR_PHONE = /(?<![\d.,/-])(?:(?:\+|00)33[\s.\u00a0]?(?:\(0\)[\s.\u00a0]?)?|0)[1-9](?:[\s.\u00a0-]?\d{2}){4}(?![\d])/g;
 const NOT_PROFILE = /\/(sharer|share|intent|plugins|dialog|tr|policies|legal|privacy|help|hashtag|embed|watch|login|home)\b|sharer\.php|[?&](text|u|url)=http|^https?:\/\/[^/]+\/?$/i;
 const SOCIAL = new Set(['Facebook', 'Instagram', 'LinkedIn', 'WhatsApp', 'Messenger', 'X', 'TikTok', 'YouTube', 'Linktree', 'Doctolib', 'Planity', 'Treatwell', 'TheFork']);
 
+/** Adresses citées par un plan de site. */
+export const links = (xml) => [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/gi)].map((m) => decode(m[1])).filter((u) => link(u) === u || link(u));
+
+/** Tout ce qu'une page d'annuaire montre : e-mails, téléphones et liens, sans juger à qui ils sont. */
+export function shown(html) {
+  const visible = decode(html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|svg|nav|footer)\b[\s\S]*?<\/\1\s*>/gi, ' '));
+  const text = visible.replace(/<[^>]*>/g, ' ');
+  const mails = [...visible.matchAll(/mailto:([^"'\s<>?]{5,120})/gi)].map((m) => unescape(m[1])).concat([...text.matchAll(/[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9-]+\.)+[a-z]{2,24}/gi)].map((m) => m[0]), reveal(html, decode).map((e) => unescape(e).replace(/^mailto:/i, '')));
+  const hrefs = [...visible.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"']+)/gi)].map((m) => m[1].trim());
+  return {
+    emails: [...new Set(mails.map(email).filter((e) => e && TLD.test(e) && real(e) && !ROLE.test(e)))],
+    phones: [...new Set([...hrefs.filter((h) => /^tel:/i.test(h)).map((h) => unescape(h.slice(4)).split(/[;?]/)[0]), ...[...text.matchAll(FR_PHONE)].map((m) => m[0])])],
+    sites: [...new Set(hrefs.filter((h) => /^https?:/i.test(h)).map(link).filter((u) => u && !platform(u)))],
+  };
+}
+
 /** Coordonnées visibles dans une page. */
-export function extract(html, address, { legal = false } = {}) {
+export function extract(html, address, { legal = false, names = [], town = '', close = false } = {}) {
   const base = new URL(address);
   const labels = base.hostname.split('.');
   const own = labels.at(-2).length <= 3 && labels.length > 2 && labels.at(-3) !== 'www' ? labels.at(-3) : labels.at(-2); // cafe.co.uk -> cafe
@@ -166,14 +251,25 @@ export function extract(html, address, { legal = false } = {}) {
   const text = visible.replace(/<[^>]*>/g, ' ');
 
   const emails = new Set();
+  const maybe = new Set(); // adresses d'un autre domaine, gardées seulement si rien d'autre n'est trouvé
+  const refs = [base.hostname.replace(/^www\./, '').replace(/\.[a-z]+$/, ''), ...names];
   // Les mentions légales citent aussi l'hébergeur et l'agence web : on n'y garde que les adresses de l'entreprise.
-  const mail = (raw, trusted) => {
+  const mail = (raw, trusted, before = '') => {
     const e = email(raw);
-    if (e && !ROLE.test(e) && (trusted || TLD.test(e) || e.endsWith(`.${labels.at(-1)}`)) && (FREE.test(e) || e.split('@')[1].includes(own) || (trusted && !legal))) emails.add(e);
+    if (!e || ROLE.test(e) || !real(e) || !(trusted || TLD.test(e) || e.endsWith(`.${labels.at(-1)}`))) return;
+    if (FREE.test(e) || e.split('@')[1].includes(own) || kin(refs, e, town) || (trusted && !legal)) emails.add(e);
+    else if (!OTHERS.test(before.slice(-220)) && (legal ? OWNER.test(before) : close)) maybe.add(e);
   };
   for (const [h] of hrefs) if (/^mailto:/i.test(h)) mail(unescape(h), true);
   for (const m of data.matchAll(/"email"\s*:\s*"([^"]+)"/gi)) mail(m[1], true);
-  for (const m of text.matchAll(/[a-z0-9][a-z0-9._%+-]*\s?@\s?(?:[a-z0-9-]+\.)+[a-z]{2,24}/gi)) mail(m[0].replace(/\s/g, ''), false);
+  for (const m of text.matchAll(/[a-z0-9][a-z0-9._%+-]*\s?@\s?(?:[a-z0-9-]+\.)+[a-z]{2,24}/gi)) mail(m[0].replace(/\s/g, ''), false, text.slice(Math.max(0, m.index - 700), m.index));
+  // Lien écrit dans un commentaire mal fermé : le visiteur ne le voit pas toujours, mais il est du site.
+  for (const [, hidden] of html.matchAll(/<!--([\s\S]*?)(?:-->|$)/g)) {
+    for (const m of hidden.includes('mailto:') ? hidden.matchAll(/mailto:([^"'\s<>?]{5,120})/gi) : []) {
+      const e = email(unescape(m[1]));
+      if (e && !ROLE.test(e) && (FREE.test(e) || kin(refs, e, town))) maybe.add(e);
+    }
+  }
 
   for (const e of reveal(html, decode)) mail(unescape(e).replace(/^mailto:/i, ''), false);
 
@@ -209,32 +305,52 @@ export function extract(html, address, { legal = false } = {}) {
       else if (pages.more.length < 8 && u.href !== pages.contact && MORE.test(where) && !/rejoin|recrut|career|login|panier|cart/i.test(where) && !pages.more.includes(u.href)) pages.more.push(u.href);
     }
   }
-  return { emails: [...emails].slice(0, 5), phones: [...phones].slice(0, 5), urls: [...new Set(urls)].slice(0, 10), pages };
+  // L'adresse au nom du site d'abord.
+  const mine = (e) => (e.split('@')[1].includes(own) || kin(refs, e, town) ? 0 : 1);
+  return { emails: [...emails].sort((a, b) => mine(a) - mine(b)).slice(0, 5), maybe: [...maybe], phones: [...phones].slice(0, 5), urls: [...new Set(urls)].slice(0, 10), pages };
 }
 
-/** Coordonnées trouvées sur un site : accueil, page de contact, puis mentions légales si besoin. */
+/** Refus ou panne qui ne dit rien du contenu du site. */
+const passing = (status) => status === 202 || status === 429 || status >= 500;
+
 /**
  * Lit un site : accueil, contact, mentions légales, puis d'autres pages tant qu'aucun e-mail n'est trouvé.
  * « accept(texte, résultat) » sert aux sites devinés : sans preuve que c'est la bonne entreprise, rend null.
  */
-export async function visit(address, { agent, signal, country = '', gap = 400, accept = null, ...options }) {
-  const out = { emails: [], phones: [], urls: [], form: '', dead: false, deep: 1 };
+export async function visit(address, { agent, signal, country = '', gap = 400, accept = null, names = [], town = '', ...options }) {
+  const out = { emails: [], phones: [], urls: [], form: '', dead: false, deep: DEEP };
+  const maybe = new Set();
   // Un site très lent ne retient pas les autres : passé ce délai, on garde ce qui a été lu.
   const until = Date.now() + BUDGET;
-  const get = (u, more) => read(u, { agent, signal, ...options, ...more, limit: Math.max(1, Math.min(options.limit ?? 9000, until - Date.now())) });
-  const robots = await get(new URL('/robots.txt', address).href).then((r) => (r.status === 200 && /plain/i.test(r.type) ? r.text.slice(0, 100_000) : ''), (e) => {
-    if (['ENOTFOUND', 'EPRIVATE'].includes(e.code)) throw e;
-    return '';
-  });
+  let hurt = false; // une page n'a pas pu être lue
+  let lax = false;
+  const get = async (u, more) => {
+    const ask = () => read(u, { agent, signal, lax, ...options, ...more, limit: Math.max(1, Math.min(options.limit ?? 9000, until - Date.now())) });
+    const r = await ask();
+    // Site momentanément chargé : il dit parfois lui-même quand revenir.
+    const rest = Math.max(2, r.after || 0) * 1000;
+    if (![429, 503].includes(r.status) || options.any || rest > 15_000 || Date.now() + rest + 3000 > until) return r;
+    await sleep(rest, signal);
+    return ask();
+  };
+  const door = await reach(address, (u, soft) => {
+    lax = soft;
+    return get(new URL('/robots.txt', u).href);
+  }, signal);
+  address = door.url;
+  const robots = door.page.status === 200 && /plain/i.test(door.page.type) ? door.page.text.slice(0, 100_000) : '';
   const allowed = (u) => {
     const { pathname, search } = new URL(u);
     return !limited(() => forbidden(robots, pathname + search));
   };
   let text = '';
+  let pages = null;
+  let start = '';
   let proved = !accept;
   const seen = new Set();
   const take = (html, url, legal) => limited(() => {
-    const x = extract(html, url, { legal });
+    const x = extract(html, url, { legal, names, town, close: url === pages?.contact || (url === start && new URL(url).pathname.length > 12) });
+    for (const e of x.maybe) maybe.add(e);
     for (const k of ['emails', 'phones', 'urls']) out[k] = [...new Set([...out[k], ...x[k]])].slice(0, 8);
     if (!proved) {
       text += ` ${plain(html)}`;
@@ -244,12 +360,18 @@ export async function visit(address, { agent, signal, country = '', gap = 400, a
   });
   /** Page suivante du même site, après une courte pause. Rend ses liens, null si elle n'existe pas, rien en cas de panne. */
   const next = async (url, legal) => {
-    if (Date.now() > until) return undefined;
+    if (Date.now() > until) {
+      hurt = true;
+      return undefined;
+    }
     await sleep(gap, signal);
     seen.add(url);
     const r = await get(url).catch(() => null);
     signal?.throwIfAborted();
-    if (!r) return undefined;
+    if (!r || passing(r.status)) {
+      hurt = true;
+      return undefined;
+    }
     return r.status === 200 ? take(r.text, r.url, legal) : null;
   };
   const refused = accept ? null : out;
@@ -263,13 +385,15 @@ export async function visit(address, { agent, signal, country = '', gap = 400, a
     if (r.status !== 200) return refused;
     Object.assign(home, r);
   }
+  if (passing(home.status)) throw Object.assign(new Error('site momentanément indisponible'), { code: 'EBUSY' });
   if (home.status !== 200) return refused;
   if (accept) {
     if (platform(home.url)) return null;
     out.site = new URL('/', home.url).href;
   }
   seen.add(home.url);
-  const pages = take(home.text, home.url, false);
+  start = home.url;
+  pages = take(home.text, home.url, false);
   if (pages.contact && !seen.has(pages.contact) && allowed(pages.contact)) {
     out.form = pages.contact;
     if (!proved || !out.emails.length || !out.phones.some((p) => phone(p, country))) {
@@ -283,6 +407,9 @@ export async function visit(address, { agent, signal, country = '', gap = 400, a
   if ((!proved || !out.emails.length) && pages.legal && !seen.has(pages.legal) && allowed(pages.legal)) await next(pages.legal, true);
   if (!proved) return null;
   if (!out.emails.length) await search(out, { home, pages, seen, allowed, next, take, get: (u) => get(u, { types: DATA }), late: () => Date.now() > until, robots, gap, signal });
+  // Lecture incomplète sans e-mail : à reprendre, plutôt que de conclure qu'il n'y en a pas.
+  if (!out.emails.length && hurt) return { ...out, deep: 0 };
+  if (!out.emails.length && maybe.size < 3) out.emails = [...maybe];
   return out;
 }
 
@@ -338,10 +465,8 @@ async function search(out, { home, pages, seen, allowed, next, take, get, late, 
   }
   await visitAll(USUAL.map(url));
 }
-const flat = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim();
-const plain = (html) => decode(html.replace(/<(script|style|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' '));
+export const plain = (html) => decode(html.replace(/<(script|style|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' '));
 
-const FORMS = new Set(['sarl', 'sas', 'sasu', 'eurl', 'sa', 'sci', 'snc', 'selarl', 'inc', 'ltd', 'llc', 'ltee', 'gmbh', 'ag', 'srl', 'bv']);
 const ZONES = { GB: ['co.uk', 'com'], US: ['com'], CA: ['ca', 'com'], AU: ['com.au', 'com'], NZ: ['co.nz', 'com'], MA: ['ma', 'com'] };
 
 /** Noms de domaine évidents d'une entreprise. */
@@ -350,41 +475,66 @@ export function guesses(c, country) {
   const town = flat(c.city).replace(/ cedex.*| \d+$/, '').split(' ').filter(Boolean);
   if (!words.length) return [];
   const names = [words.join(''), words.join('-')];
+  const bare = words.filter((w, i) => i || !/^(le|la|les|l)$/.test(w));
+  if (bare.length < words.length) names.push(bare.join(''), bare.join('-'));
   if (town.length && !words.join(' ').endsWith(town.join(' '))) names.push([...words, ...town].join('-'), [...words, ...town].join(''));
   const zones = ZONES[country] ?? (/^[A-Z]{2}$/.test(country) ? [country.toLowerCase(), 'com'] : ['com']);
   return [...new Set(names)].filter((n) => n.length > 4 && n.length < 50).flatMap((n) => zones.map((z) => `${n}.${z}`));
 }
 
-/** Le site est-il bien celui de l'entreprise ? Même téléphone, même SIREN, ou même rue et même code postal. */
-export function proves(c, text, phones, country) {
+/**
+ * Le site est-il bien celui de l'entreprise ? Même téléphone, même SIREN, ou même rue et même code postal.
+ * « named » : l'adresse du site porte le nom complet ; le code postal suivi de la ville suffit alors, sauf site à plusieurs adresses ou autre SIREN.
+ */
+export function proves(c, text, phones, country, named = false) {
   if (c.phones.some((p) => phones.some((q) => phone(q, country) === p))) return true;
   const siren = /^\d{14}$/.test(c.siret ?? '') && c.siret.slice(0, 9);
   if (siren && new RegExp(`(?<!\\d)${siren.match(/\d{3}/g).join('[\\s.\u00a0]?')}(?!\\d{1,4}(?!\\d))`).test(text)) return true;
   const street = flat(c.address).replace(/^(\d+\s*(bis|ter|quater|[a-d])?\s+)+/, '').replace(/^(rue|r|avenue|av|boulevard|bd|blvd|place|pl|quai|chemin|ch|route|rte|allee|impasse|imp|cours|passage|square|street|road)\s+/, '').replace(/^((de|du|des|la|le|les|l|d)\s+)+/, '');
-  const page = ` ${flat(text)} `;
+  const page = ` ${flat(text).replace(/\b(\d{2}) (\d{3})\b/g, '$1$2')} `;
+  if (named && /^\d{5}$/.test(c.postcode) && [...cores(c).keys()].some((n) => n.length > 6) && page.includes(` ${c.postcode} ${townOf(c)} `)) {
+    const towns = new Set([...page.matchAll(/ (\d{5}) (?=[a-z]{3})/g)].map((m) => m[1]));
+    const other = siren && /(?:rcs|siren|siret)[^\d]{0,40}\d{3}[\s.\u00a0]?\d{3}[\s.\u00a0]?\d{3}/i.test(text);
+    if (towns.size <= 3 && !other) return true;
+  }
   return !!c.postcode && street.length > 3 && !` ${flat(c.city)} `.includes(` ${street} `) && page.includes(` ${flat(c.postcode)} `) && page.includes(` ${street} `);
 }
 
-const exists = (host) => Promise.race([dns.promises.resolve4(host).then((ips) => ips.some(isPublic), () => false), sleep(3000).then(() => false)]);
+const exists = (host) => resolver.resolve4(host).then((ips) => ips.some(isPublic), (e) => (['ENOTFOUND', 'ENODATA'].includes(e.code) ? false : undefined));
 
-/** Cherche le site d'une entreprise qui n'en a pas de connu. Rend les contacts et « site », ou null. */
-export async function discover(c, { country = '', known = exists, origin = (h) => [`https://${h}/`, `http://${h}/`], ...options }) {
+/** Cherche le site d'une entreprise qui n'en a pas de connu. Rend les contacts et « site », null s'il n'y en a pas, rien si une panne empêche de le dire. */
+export async function discover(c, { country = '', hosts = [], known = exists, origin = (h) => [`https://${h}/`, `http://${h}/`], ...options }) {
   const until = Date.now() + SEARCH;
-  for (const host of guesses(c, country)) {
+  let none = null;
+  for (const host of new Set([...hosts, ...guesses(c, country)])) {
     options.signal?.throwIfAborted();
-    if (Date.now() > until) return null;
-    if (!(await known(host))) continue;
+    if (Date.now() > until) return undefined;
+    const there = await known(host);
+    if (there === undefined) none = undefined;
+    if (!there) continue;
     for (const url of origin(host)) {
       try {
-        const found = await visit(url, { limit: 6000, ...options, country, accept: (text, out) => proves(c, text, out.phones, country) });
+        const found = await visit(url, { limit: 6000, ...options, country, names: [c.name], town: townOf(c).replace(/ /g, ''), accept: (text, out) => proves(c, text, out.phones, country, true) });
         if (found) return found;
         break; // le site répond, mais ce n'est pas le bon
       } catch {
         options.signal?.throwIfAborted();
+        if (url === origin(host).at(-1)) none = undefined;
       }
     }
   }
-  return null;
+  return none;
+}
+
+/** Page chez un portail (« moncommerce.fr/le-salon ») : ses propres contacts, présents sur toutes les pages, ne sont pas ceux du commerce. */
+export function own(c, found) {
+  const { hostname, pathname } = new URL(c.website || 'http://x.invalid/');
+  const host = hostname.replace(/^www\./, '');
+  const names = [c.name, c.aka, c.legal].filter(Boolean);
+  const town = townOf(c).replace(/ /g, '');
+  if (pathname.length < 4 || kin(names, `x@${host}`, town) || !found.emails?.length) return found;
+  const emails = found.emails.filter((e) => FREE.test(e) || host.endsWith(e.split('@')[1]) || kin(names, e, town));
+  return emails.length === found.emails.length ? found : { ...found, emails, phones: [], urls: [] };
 }
 
 /** Le nom de domaine n'existe-t-il plus ? Vérifie d'abord que la résolution marche ici. */

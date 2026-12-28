@@ -44,7 +44,7 @@ const EN = {
   'Commerces et services, dans le monde entier.': 'Shops and services worldwide.',
   'Commerces et services, avec le plus de contacts.': 'Shops and services, with the most contact details.',
   'Annuaires officiels français': 'Official French directories',
-  'E-mails d’artisans, professionnels de santé, diagnostiqueurs, producteurs bio et écoles.': 'Emails of tradespeople, health professionals, property inspectors, organic producers and schools.',
+  'E-mails d’artisans, professionnels de santé, producteurs bio, écoles et services publics, plus les sites des mairies et offices de tourisme.': 'Emails of tradespeople, health professionals, organic producers, schools and public services, plus town hall and tourist office websites.',
   'Recherche des contacts': 'Finding contacts',
   'Lire les sites des entreprises': 'Read company websites',
   'Trouve la plupart des e-mails, mais prend le plus de temps.': 'Finds most emails, but takes the most time.',
@@ -75,7 +75,7 @@ const EN = {
   'Recherche interrompue par un redémarrage. Relancez-la.': 'The search was interrupted by a restart. Run it again.', 'La recherche a échoué : {e}. Relancez-la dans quelques minutes.': 'The search failed: {e}. Run it again in a few minutes.',
   '{n} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.': '{n} websites further away were not visited. Reduce the radius to read them.',
   'Le site de {n} entreprises plus éloignées n’a pas été cherché : réduisez le rayon pour l’avoir.': 'The websites of {n} businesses further away were not searched for. Reduce the radius to get them.',
-  'Des annuaires professionnels se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.': 'Some professional directories are still downloading. Refresh in a few minutes to get more emails.',
+  'Des annuaires se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.': 'Some directories are still downloading. Refresh in a few minutes to get more emails.',
   'Sans réponse : {sources}. La liste est moins complète, actualisez plus tard.': 'No response from: {sources}. The list is less complete, refresh later.', 'registre français': 'French register',
   'Zone trop dense : la liste est incomplète. Réduisez le rayon ou choisissez une activité.': 'This area is too dense, so the list is incomplete. Reduce the radius or choose a sector.', 'Seules les {n} plus proches sont gardées.': 'Only the {n} closest are kept.',
   // Export

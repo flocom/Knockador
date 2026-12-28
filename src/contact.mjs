@@ -27,7 +27,7 @@ export function phone(raw, country = '') {
 }
 
 const EMAIL = /^[a-z0-9][a-z0-9._%+-]{0,63}@([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
-const FAKE = /@(.*\.)?(domaine?|example|exemple|email|mail|mysite|monsite|votre-?(site|domaine)|yourdomain|sentry|wixpress|sentry-next|company|test|site|adresse)\.[a-z]+$|^(utilisateur|user|username|votre-?(nom|email|adresse)|your-?(name|email)|nom|prenom|name|email|exemple|example|john\.?doe|jane\.?doe|xxx+)@|@(sentry\.io|.*\.wixpress\.com)$|\.(png|jpe?g|webp|svg|gif|avif|css|js|woff2?)$|^[0-9a-f]{24,}@/;
+const FAKE = /@(.*\.)?(domaine?|example|exemple|email|mail|mysite|monsite|votre-?(site|domaine)|yourdomain|sentry|wixpress|sentry-next|company|test|site|adresse|mondomaine|xxx+)\.[a-z]+$|^(utilisateur|user|username|votre-?(nom|email|adresse)|your-?(name|email)|nom|prenom|name|email|exemple|example|john\.?doe|jane\.?doe|j(ean)?\.?dupont|f\.?dupont|(nom\.?prenom|prenom\.?nom)|(mon|ton|votre)-?(e?mail|adresse)|you|vous|xxx+)@|@(sentry\.io|.*\.wixpress\.com)$|\.(png|jpe?g|webp|svg|gif|avif|css|m?js|woff2?)$|^[0-9a-f]{24,}@/;
 
 export function email(raw) {
   const s = String(raw ?? '').trim().toLowerCase().replace(/^mailto:/, '').replace(/\?.*$/, '').replace(/^[.\-_]+|[.\-_]+$/g, '');

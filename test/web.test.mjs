@@ -127,3 +127,28 @@ test('visite : une page piégée ne bloque pas le serveur', async (t) => {
     assert.ok(Date.now() - start < 5000, name);
   }
 });
+
+test('recherche du site : une panne n’est pas prise pour une absence', async (t) => {
+  const s = await site(t, { '/': 'autre commerce' });
+  const options = { ...s.options, country: 'FR', known: async (h) => h === 'cafe-ole.fr' };
+  assert.equal(await discover(CAFE, { ...options, origin: () => [s.url] }), null);
+  assert.equal(await discover(CAFE, { ...options, origin: () => ['http://cafe-ole.test:1/'] }), undefined);
+  assert.equal(await discover(CAFE, { ...options, known: async () => undefined }), undefined);
+});
+
+test('refus passager : le site n’est pas pris pour un site sans contact', async (t) => {
+  let busy = true;
+  const s = http.createServer((q, r) => {
+    if (q.url === '/robots.txt') return r.writeHead(404).end();
+    if (busy) return r.writeHead(429, { 'retry-after': '60' }).end();
+    return r.writeHead(q.url === '/contact' ? 503 : 200, { 'content-type': 'text/html', 'retry-after': '60' }).end('<a href="/contact">Contact</a> Site : agence@webmestre.fr');
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  t.after(() => (s.closeAllConnections(), s.close()));
+  const url = `http://127.0.0.1:${s.address().port}/`;
+  const o = { agent: 'x', any: true, gap: 0, resolve: undefined };
+  await assert.rejects(visit(url, o), { code: 'EBUSY' });
+  busy = false;
+  const found = await visit(url, o);
+  assert.deepEqual([found.deep, found.emails], [0, []]);
+});

@@ -27,6 +27,11 @@ export class Osm {
     return { companies, partial: elements.length >= LIMIT };
   }
 
+  /** Autre question à Overpass. Rend les éléments. */
+  async ask(query, signal) {
+    return (await this.#ask(query, signal)).elements ?? [];
+  }
+
   async #ask(query, signal) {
     let error;
     for (let round = 0; round < 2; round++) {

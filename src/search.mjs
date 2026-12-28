@@ -1,12 +1,14 @@
 // Chaque recherche a deux temps : la liste (bases ouvertes), puis les contacts (visite des sites).
 // Deux files, une recherche à la fois dans chacune : une nouvelle liste n'attend pas la lecture des sites de la précédente.
 import { add, modern } from './contact.mjs';
-import { tx } from './db.mjs';
+import { getSetting, setSetting, tx } from './db.mjs';
 import { merge } from './importer.mjs';
-import { bySiret, dedupe, join } from './merge.mjs';
+import { distance } from './geo.mjs';
+import { bySiret, dedupe, join, sameName, words } from './merge.mjs';
+import { townOf } from './names.mjs';
 import { options, setOptions } from './settings.mjs';
 import { matcher } from './sources/directories.mjs';
-import { discover, gone, guesses, visit } from './web.mjs';
+import { DEEP, discover, gone, guesses, own, visit } from './web.mjs';
 
 // Territoires couverts par le registre français.
 const FRANCE = new Set(['FR', 'GP', 'MQ', 'GF', 'RE', 'YT', 'BL', 'MF', 'PM']);
@@ -25,10 +27,29 @@ export class Searches {
   #running = null; // { id, stop, count, ratio }
   #visiting = null;
 
-  constructor({ db, registry, osm, overture, labels = [], directories = null, agent, log = console, web = { visit, gone, discover } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, directories, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, domains = null, portals = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, domains, portals, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
+    this.#tidy();
+  }
+
+  /** Les listes faites avant la version 1.7 sont débarrassées de leurs doublons, une seule fois. */
+  #tidy() {
+    if (getSetting(this.db, 'doublons') === '1') return;
+    for (const { id } of this.db.prepare('SELECT id FROM searches').all()) this.#merge(id);
+    setSetting(this.db, 'doublons', '1');
+  }
+
+  /** Réunit les fiches en double d'une liste enregistrée. */
+  #merge(id) {
+    const list = this.companies(id);
+    const kept = dedupe(list);
+    if (kept.length === list.length) return;
+    tx(this.db, () => {
+      this.#save(id, kept);
+      this.db.prepare('UPDATE searches SET total=? WHERE id=?').run(kept.length, id);
+    });
   }
 
   get idle() {
@@ -96,7 +117,7 @@ export class Searches {
   }
 
   get settings() {
-    return { options: options(this.db), sites: this.db.prepare("SELECT count(*) n FROM sites WHERE host NOT LIKE '?%'").get().n };
+    return { options: options(this.db), sites: this.db.prepare("SELECT count(*) n FROM sites WHERE host NOT LIKE '?%' AND host NOT LIKE '#%'").get().n };
   }
 
   configure(values) {
@@ -170,7 +191,8 @@ export class Searches {
     const run = (this.#visiting = { id, stop: new AbortController(), count: 0, ratio: 0 });
     try {
       const { missed, unsought, late } = await this.#contacts(id, this.companies(id), run);
-      if (late) notes.push(['Des annuaires professionnels se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.']);
+      this.#merge(id); // les contacts lus sur les sites révèlent d'autres doublons
+      if (late) notes.push(['Des annuaires se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.']);
       if (unsought) notes.push(['Le site de {n} entreprises plus éloignées n’a pas été cherché : réduisez le rayon pour l’avoir.', { n: unsought }]);
       if (missed) notes.push(['{n} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.', { n: missed }]);
       this.db.prepare("UPDATE searches SET status='fini', message=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), Date.now(), id);
@@ -225,7 +247,27 @@ export class Searches {
   async #contacts(id, list, run) {
     const { signal } = run.stop;
     const use = options(this.db);
-    const country = this.get(id).country;
+    const { country, sections, lat, lon, radius } = this.get(id);
+    const france = FRANCE.has(country);
+    const lacking = (c) => !c.emails.length;
+    const postcodes = new Set(list.map((c) => c.postcode).filter(Boolean));
+    const calm = (promise, name, empty) => Promise.resolve(promise).catch((e) => {
+      signal.throwIfAborted();
+      this.log.error(`${name} : ${e.message}`);
+      return empty;
+    });
+    const save = this.db.prepare('UPDATE companies SET data=? WHERE search_id=? AND key=?');
+    const write = (c) => {
+      const { names, ...data } = c;
+      save.run(JSON.stringify(data), id, c.key);
+    };
+    if (this.hotels && france && use.annuaires && (!sections.length || sections.includes('I'))) {
+      const beds = list.filter((c) => !c.website && (c.section === 'I' || /^55/.test(c.naf)));
+      for (const h of beds.length ? await calm(this.hotels.contacts({ postcodes, signal }), 'Hôtels classés', []) : []) {
+        const same = beds.filter((c) => c.postcode === h.postcode && [c.name, c.legal, c.aka].some((n) => n && sameName(words(n), words(h.name))));
+        if (same.length === 1 && add(same[0], { urls: [h.url] }, country)) write(same[0]);
+      }
+    }
     const hosts = new Map();
     for (const c of list) {
       if (!c.website) continue;
@@ -234,54 +276,76 @@ export class Searches {
       hosts.get(host).push(c);
     }
     const todo = (use.sites ? [...hosts] : []).filter(([, all]) => all.length <= SHARED && all.some((c) => !c.emails.length || !c.phones.length));
+    // Plusieurs commerces chez le même hébergeur de pages : chacun a la sienne.
+    for (const [i, [host, all]] of [...todo.entries()].reverse()) {
+      const paths = Map.groupBy(all, (c) => new URL(c.website).pathname.replace(/\/$/, ''));
+      if (paths.size > 1) todo.splice(i, 1, ...[...paths].map(([path, some]) => [host + path, some]));
+    }
     const missed = Math.max(0, todo.length - MAX_SITES);
     todo.length = Math.min(todo.length, MAX_SITES);
-    // Au registre seul, la plupart sont des sociétés sans activité publique : on ne cherche que celles qui ont une enseigne ou des salariés.
-    const seek = list.filter((c) => use.trouver && !c.website && !c.oldSite && !c.emails.length && !c.optout && (c.sources.join() !== 'registre' || c.aka || (c.headcount && c.headcount !== 'Aucun salarié')) && guesses(c, country).length);
-    const unsought = Math.max(0, seek.length - MAX_GUESS);
-    seek.length = Math.min(seek.length, MAX_GUESS);
-    const total = todo.length + seek.length;
+    const blank = () => list.filter((c) => use.trouver && !c.website && !c.emails.length && !c.optout);
+    // Au registre seul, la plupart sont des sociétés sans activité publique : on ne cherche que celles qui ont une enseigne, des salariés ou un nom de domaine à leur nom.
+    const lively = (c) => (c.sources.join() !== 'registre' || c.aka || (c.headcount && c.headcount !== 'Aucun salarié')) && guesses(c, country).length;
+    // La liste des noms de domaine se lit, ou se télécharge, pendant que les sites connus sont visités.
+    const none = { found: new Map(), late: false };
+    const matching = this.domains && france ? calm(this.domains.match(blank(), signal), 'Noms de domaine', none) : Promise.resolve(none);
+    matching.catch(() => {});
+    let domains = none.found;
+    let seek = blank().filter(lively);
+    let total = todo.length + Math.min(seek.length, MAX_GUESS);
     let done = 0;
-    const save = this.db.prepare('UPDATE companies SET data=? WHERE search_id=? AND key=?');
     const known = this.db.prepare('SELECT data FROM sites WHERE host=? AND at>?');
     const keep = this.db.prepare('INSERT OR REPLACE INTO sites VALUES(?,?,?)');
-    const write = (c) => {
-      const { names, ...data } = c;
-      save.run(JSON.stringify(data), id, c.key);
-    };
     const step = () => {
       done++;
       Object.assign(run, { count: done, total, ratio: done / total });
     };
-    const read = async () => {
-      for (let job; (job = todo.shift()); step()) {
+    const again = []; // sites en panne passagère : un second essai à la fin
+    const read = async (queue, last) => {
+      for (let job; (job = queue.shift()); last || step()) {
         const [host, all] = job;
         const old = JSON.parse(known.get(host, Date.now() - SITE_LIFE)?.data ?? 'null');
-        const fresh = old && (old.deep || old.dead || old.emails.length); // avant la 1.4, moins de pages étaient lues
-        const found = fresh ? old : await this.#site(all[0].website, host, country, signal);
+        const fresh = old && (old.deep >= DEEP || old.dead || old.emails.length); // les versions d'avant lisaient moins bien
+        const found = fresh ? old : await this.#site(all[0], host, country, signal, last);
         signal.throwIfAborted();
+        if (!last && (!found || (found.deep === 0 && !found.emails.length))) again.push(job);
         if (!fresh && found) keep.run(host, Date.now(), JSON.stringify(found));
         for (const c of found ? all : []) {
           if (found.dead) Object.assign(c, { oldSite: c.website, website: '' });
-          else if (!add(c, found, country)) continue;
+          else if (!add(c, own(c, found), country)) continue;
           write(c);
         }
       }
     };
     const find = async () => {
       for (let c; (c = seek.shift()); step()) {
-        if (c.emails.length) continue;
-        const key = `?${guesses(c, country)[0]}|${c.postcode}|${c.address}`;
+        if (c.emails.length || c.website) continue;
+        const key = `?${DEEP}|${guesses(c, country)[0] ?? domains.get(c)?.[0]}|${c.postcode}|${c.address}`;
         const old = known.get(key, Date.now() - SITE_LIFE);
-        const found = old ? JSON.parse(old.data) : await this.web.discover(c, { agent: this.agent, signal, country });
+        const found = old ? JSON.parse(old.data) : await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c) }, { agent: this.agent, signal, country, hosts: domains.get(c) ?? [] });
         signal.throwIfAborted();
-        if (!old) keep.run(key, Date.now(), JSON.stringify(found));
-        if (found && add(c, { ...found, urls: [found.site, ...found.urls] }, country)) write(c);
+        if (!old && found !== undefined) keep.run(key, Date.now(), JSON.stringify(found));
+        if (!found || c.website || !add(c, { ...found, urls: [found.site, ...found.urls] }, country)) continue;
+        delete c.oldSite; // il a changé d'adresse
+        write(c);
       }
     };
-    const { country: land, sections } = this.get(id);
-    const lacking = (c) => !c.emails.length;
-    const official = this.directories && use.annuaires && FRANCE.has(land)
+    // Une fiche sans ville emprunte celle de la plus proche qui en a une.
+    const placed = list.filter((c) => c.postcode && c.city);
+    const around = (c) => {
+      let best;
+      let far = Infinity;
+      for (const o of placed) {
+        const d = (o.lat - c.lat) ** 2 + (o.lon - c.lon) ** 2;
+        if (d < far) [best, far] = [o, d];
+      }
+      return best && distance(c.lat, c.lon, best.lat, best.lon) < 500 ? { postcode: c.postcode || best.postcode, city: c.city || best.city } : {};
+    };
+    const store = {
+      get: (key, life) => JSON.parse(known.get(key, Date.now() - life)?.data ?? 'null'),
+      put: (key, value) => keep.run(key, Date.now(), JSON.stringify(value)),
+    };
+    const official = this.directories && use.annuaires && france
       ? this.directories.contacts({ postcodes: new Set(list.filter(lacking).map((c) => c.postcode)), sections, signal }).catch((e) => {
         signal.throwIfAborted();
         this.log.error(`Annuaires : ${e.message}`);
@@ -289,21 +353,46 @@ export class Searches {
       })
       : Promise.resolve({ rows: [], late: false });
     official.catch(() => {}); // une recherche supprimée s'arrête d'abord ici
-    await Promise.all(Array.from({ length: VISITS }, read));
+    const civil = this.services && use.annuaires && france ? calm(this.services.contacts({ postcodes, signal }), 'Annuaire de l’administration', []) : Promise.resolve([]);
+    civil.catch(() => {});
+    await Promise.all(Array.from({ length: VISITS }, () => read(todo)));
     const { rows, late } = await official;
+    rows.push(...(await civil));
     const match = matcher(rows);
-    for (const c of rows.length ? list.filter(lacking) : []) if (add(c, { emails: match(c) }, land)) write(c);
-    await Promise.all(Array.from({ length: GUESSES }, find));
-    return { missed, unsought, late };
+    for (const c of rows.length ? list.filter(lacking) : []) if (add(c, { emails: match(c) }, country)) write(c);
+    const { found, late: loading } = await matching;
+    domains = found;
+    seek = blank().filter((c) => domains.has(c) || lively(c));
+    const unsought = Math.max(0, seek.length - MAX_GUESS);
+    seek.length = Math.min(seek.length, MAX_GUESS);
+    total = done + seek.length + 1; // les portails locaux comptent pour un
+    const local = async () => {
+      if (!this.portals || !use.annuaires || !france) return;
+      const extra = new Map();
+      const wanted = list.filter((c) => lacking(c) && !c.optout && (c.sources.join() !== 'registre' || c.aka));
+      const halls = this.services?.halls ? await calm(this.services.halls({ postcodes: new Set(list.slice(0, 2000).map((c) => c.postcode).filter(Boolean)), signal }), 'Sites des mairies', []) : [];
+      await calm(this.portals.contacts({
+        halls, companies: wanted, country, store, lat, lon, radius, signal,
+        found: (c, x) => {
+          if (!add(c, x, country)) return;
+          write(c);
+          if (c.website && lacking(c)) extra.set(new URL(c.website).hostname.replace(/^www\./, ''), [c]);
+        },
+      }), 'Portails locaux');
+      if (use.sites) again.push(...[...extra].filter(([host]) => !hosts.has(host)));
+    };
+    await Promise.all([local().then(step), ...Array.from({ length: GUESSES }, find)]);
+    await Promise.all(Array.from({ length: VISITS }, () => read(again, true)));
+    return { missed, unsought, late: late || loading };
   }
 
   /** null : site injoignable pour l'instant, à retenter une autre fois. */
-  async #site(url, host, country, signal) {
+  async #site(c, host, country, signal, last) {
     try {
-      return await this.web.visit(url, { agent: this.agent, signal, country });
+      return await this.web.visit(c.website, { agent: this.agent, signal, country, names: [c.name, c.aka].filter(Boolean), town: townOf(c).replace(/ /g, ''), ...(last && { limit: 15_000 }) }); // au second essai, plus de patience
     } catch (e) {
       signal.throwIfAborted();
-      return e.code === 'ENOTFOUND' && (await this.web.gone(host)) ? { dead: true } : null;
+      return e.code === 'ENOTFOUND' && (await this.web.gone(host.split('/')[0])) ? { dead: true } : null;
     }
   }
 }

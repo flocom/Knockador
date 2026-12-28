@@ -140,9 +140,11 @@ export function matcher(rows) {
   return (c) => {
     const names = (c.names ?? [c.name, c.legal, c.aka]).filter(Boolean).map(words);
     const named = (r) => names.some((n) => r.firms.includes(n.join(' ')) || (r.who.length > 1 && r.who.every((w) => n.includes(w))));
+    // Avec le même téléphone, deux mots communs suffisent : nom d'usage, second prénom…
+    const akin = (r) => named(r) || names.some((n) => r.who.filter((w) => w.length > 2 && n.includes(w)).length > 1);
     const direct = [...(by.siret.get(c.siret) ?? []), ...c.phones.flatMap((p) => by.phone.get(p) ?? [])];
     // Des confrères partagent souvent un cabinet et son téléphone : le nom départage.
-    const own = mails(direct.filter(named));
+    const own = mails(direct.filter(akin));
     if (own.length) return own;
     const sure = mails(direct.filter((r) => (c.siret ? r.siret === c.siret : true)));
     return sure.length ? sure : mails((by.postcode.get(c.postcode) ?? []).filter((r) => r.fit(c) && named(r)));

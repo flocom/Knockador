@@ -30,12 +30,13 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
 
 1. Overture Maps et OpenStreetMap, dans le monde entier.
 2. En France, les annuaires officiels : artisans RGE (ADEME), professionnels bio (Agence Bio), professionnels de santé,
-   diagnostiqueurs immobiliers et écoles. Ils donnent des e-mails même sans site. Deux d'entre eux se téléchargent une fois
-   par mois (environ 200 Mo) ; seules les lignes avec un e-mail sont gardées (environ 8 Mo).
+   diagnostiqueurs immobiliers, écoles et services publics. Ils donnent des e-mails même sans site. Les plus gros se
+   téléchargent une fois par mois, avec la liste des noms de domaine en .fr (environ 330 Mo, dont 30 Mo sont gardés).
 3. Les sites des entreprises : Knockador lit l'accueil, la page de contact, les mentions légales, puis d'autres pages
    probables quand il manque un téléphone ou un e-mail. Il comprend WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, les
    sites en JavaScript et les façons courantes d'écrire une adresse dans le code. Si aucun site n'est connu, il en cherche un
    et ne le garde que si le téléphone, le SIREN ou l'adresse correspond. La liste est utilisable pendant ce temps.
+4. En France, les sites des mairies et des offices de tourisme voisins, qui ont souvent une page par commerce.
 
 Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours et ne lit pas les sites des grandes enseignes,
 dont les contacts ne sont pas ceux du commerce local.
@@ -97,7 +98,8 @@ docker compose build --pull && docker compose up -d
 - « À vérifier » signale un contact trouvé à la même adresse sous un autre nom : c'est souvent l'enseigne, parfois l'ancien occupant.
 - Le lien « Voir sur Google Maps » ouvre l'entreprise dans votre navigateur. Knockador ne lit rien chez Google.
 - Un site est dit disparu quand son nom de domaine n'existe plus.
-- En France, un même commerce peut figurer deux fois si son enseigne diffère de sa raison sociale.
+- Les fiches d'un même commerce sont réunies automatiquement. Un doublon peut rester si ni le nom, ni le téléphone, ni
+  l'adresse ne les relie.
 - Les entreprises opposées à l'usage commercial de leurs données sont masquées de la liste et de l'export, sauf demande.
 - Une grande zone dense prend plusieurs minutes, car les services gratuits limitent le nombre d'appels.
 - Certaines entreprises sont des personnes : leurs données relèvent du RGPD.
@@ -122,6 +124,9 @@ npm start
 [Annuaire Santé](https://www.data.gouv.fr/datasets/annuaire-sante-extractions-des-donnees-en-libre-acces-des-professionnels-intervenant-dans-le-systeme-de-sante-rpps/),
 [diagnostiqueurs immobiliers](https://www.data.gouv.fr/datasets/annuaire-des-diagnostiqueurs-immobiliers/) et
 [annuaire de l'éducation](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) (Licence Ouverte),
+[annuaire de l'administration](https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales/),
+[hébergements classés](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/) et
+[noms de domaine en .fr](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) (Licence Ouverte),
 [Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
 [OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass, Photon et Nominatim (ODbL),
 [Géoplateforme de l'IGN](https://geoservices.ign.fr/documentation/services/services-geoplateforme/geocodage) (Licence Ouverte),

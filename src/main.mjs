@@ -31,15 +31,19 @@ const { Searches } = await import('./search.mjs');
 const { Registry } = await import('./sources/registry.mjs');
 const { Osm } = await import('./sources/osm.mjs');
 const { Overture } = await import('./sources/overture.mjs');
-const { Bio, Rge, Schools } = await import('./sources/labels.mjs');
+const { Bio, Hotels, Rge, Schools, Services } = await import('./sources/labels.mjs');
 const { Directories } = await import('./sources/directories.mjs');
+const { Domains } = await import('./sources/domains.mjs');
+const { Portals } = await import('./sources/portals.mjs');
 const { Places } = await import('./places.mjs');
 const { Updater } = await import('./update.mjs');
 
 // Les services libres demandent à chaque logiciel de se nommer.
 const agent = env.KNOCKADOR_AGENT || `Knockador/${version} (+https://github.com/flocom/Knockador)`;
+const osm = new Osm({ agent });
 const searches = new Searches({
-  db, agent, registry: new Registry({ agent }), osm: new Osm({ agent }),
+  db, agent, registry: new Registry({ agent }), osm, services: new Services({ agent }), hotels: new Hotels({ agent }), portals: new Portals({ osm, agent }),
+  domains: new Domains({ agent, cache: path.join(data, 'cache') }),
   overture: new Overture({ agent, cache: path.join(data, 'cache') }), labels: [new Rge({ agent }), new Bio({ agent }), new Schools({ agent })],
   directories: new Directories({ agent, cache: path.join(data, 'cache') }),
 });

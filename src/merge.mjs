@@ -19,6 +19,7 @@ export function sameName(a, b) {
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   const s = short.join(' ');
   if (s === long.join(' ')) return true;
+  if (short.length === long.length && [...short].sort().join(' ') === [...long].sort().join(' ')) return true; // « Dupont Marie », « Marie Dupont »
   return s.length >= 6 && ` ${long.join(' ')} `.includes(` ${s} `);
 }
 
@@ -123,28 +124,111 @@ export function join(base, others, keep = () => true) {
 }
 
 const TWIN = 150; // mètres
+const SIDE = 60; // mètres, pour un nom identique sans autre preuve
+const WALLS = /^(68\.|64\.|66\.30|70\.10|81\.10|82\.99)/; // murs, holdings, copropriétés : l'activité est ailleurs
+const TYPES = new Set([...Object.values(SHORT), 'pl', 'qua']);
+const EACH = 40; // au-delà, la clé est trop commune pour comparer chaque fiche
 
-/** Réunit les fiches d'un même commerce : même nom et même téléphone ou même page web, à quelques pas. */
-export function dedupe(list) {
-  const seen = new Map();
-  const gone = new Set();
-  const rank = (c) => (c.siret ? 10 : 0) + c.sources.length;
-  for (const c of list) {
-    const name = words(c.name).join(' ');
-    if (!name) continue;
-    const keys = [...c.phones, c.website].filter(Boolean).map((k) => `${name}|${k}`);
-    const twin = keys.flatMap((k) => seen.get(k) ?? []).find((o) => !gone.has(o) && !(o.siret && c.siret) && distance(o.lat, o.lon, c.lat, c.lon) <= TWIN);
-    let kept = c;
-    if (twin) {
-      const [a, b] = rank(c) > rank(twin) ? [c, twin] : [twin, c];
-      add(a, { phones: b.phones, emails: b.emails, urls: [b.website, ...b.links.map((l) => l.url)], form: b.form });
-      a.sources = [...new Set([...a.sources, ...b.sources])];
-      if (!a.activity) Object.assign(a, { section: a.section || b.section, activity: b.activity });
-      for (const k of ['address', 'postcode', 'city']) a[k] ||= b[k];
-      gone.add(b);
-      kept = a;
+const names = (c) => [c.name, c.legal, !c.unsure && c.aka, ...(c.names ?? [])].filter(Boolean).flatMap((n) => [n, ...(n.match(/\(([^()]+)\)/g) ?? []), n.replace(/\(.*\)/g, ' ')]).map(words).filter((w) => w.length);
+const street = (c) => {
+  const m = fold(c.address).match(/(?:^|\s)(\d+)\s*(bis|ter|quater|[a-d](?=[\s,]))?[\s,]+([^,\d]+)/);
+  if (!m) return '';
+  const w = m[3].split(/[^a-z0-9]+/).map((x) => SHORT[x] ?? x).filter((x) => x.length > 1 && !NOISE.has(x) && !TYPES.has(x));
+  return w.length ? `${m[1]}${m[2] ?? ''} ${w.join('').replace(/^grand$/, 'grande')}` : '';
+};
+
+/** Même numéro, et une rue écrite à deux lettres près (« Poids du Roi », « Poids du Roy »). */
+function sameStreet(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [[n, s], [m, r]] = [a.split(' '), b.split(' ')];
+  if (n !== m || Math.min(s.length, r.length) < 6 || Math.abs(s.length - r.length) > 2 || s.length > 60) return false;
+  let row = Array.from({ length: r.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= s.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= r.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (s[i - 1] === r[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[r.length] <= 2;
+}
+const page = (c) => c.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/[/#?]+$/, '').toLowerCase();
+
+/** Ce que deux fiches ont en commun suffit-il à dire que c'est le même commerce ? */
+function twins(a, b) {
+  const far = distance(a.c.lat, a.c.lon, b.c.lat, b.c.lon);
+  if (far > TWIN) return false;
+  const place = sameStreet(a.street, b.street);
+  const apart = a.street && b.street && !place;
+  const call = a.c.phones.some((p) => b.c.phones.includes(p));
+  const online = a.c.emails.some((e) => b.c.emails.includes(e)) || (!!a.page && a.page === b.page);
+  const contact = call || online;
+  if (call && online && (far <= 25 || place)) return true; // mêmes contacts, au même endroit : un seul commerce à joindre
+  const equal = [...a.names].some((n) => b.names.has(n));
+  const close = equal || a.list.some((x) => b.list.some((y) => sameName(x, y)));
+  const siren = (c) => c.siren || c.siret.slice(0, 9);
+  if (a.c.siret && b.c.siret) {
+    if (siren(a.c) === siren(b.c)) {
+      if (close) return true;
+      // Deux services d'un même organisme, chacun avec ses contacts, restent séparés.
+      const both = [a.c, b.c].every((c) => c.phones.length || c.emails.length);
+      return (place || (far <= 20 && !apart)) && (contact || !both);
     }
-    for (const k of keys) seen.set(k, [...(seen.get(k) ?? []), kept]);
+    if (equal && (place || (contact && !apart))) return true;
+    return close && place && (contact || [a.c, b.c].some((c) => WALLS.test(c.naf ?? '')));
+  }
+  if (equal) return contact || place || far <= SIDE;
+  if (close) return contact || place || (far <= 20 && !apart);
+  // Autre nom, mais même numéro de téléphone à la même adresse : ancienne enseigne ou second nom. Un cabinet partagé n'en est pas la preuve.
+  const shared = [a.c, b.c].some((c) => /^[QMKL]$/.test(c.section) || WALLS.test(c.naf ?? ''));
+  return !shared && contact && (place || (far <= 20 && !apart));
+}
+
+/** Réunit les fiches d'un même commerce, en gardant la plus complète. Rend la même liste s'il n'y a rien à réunir. */
+export function dedupe(list) {
+  const index = new Map();
+  const gone = new Set();
+  const view = (c) => {
+    const all = names(c);
+    return { c, list: all, names: new Set(all.map((w) => [...w].sort().join(' '))), street: street(c), page: page(c) };
+  };
+  const rank = (c) => (c.siret ? 10 : 0) - (WALLS.test(c.naf ?? '') ? 8 : 0) + c.sources.length + (c.phones.length ? 1 : 0) + (c.emails.length ? 1 : 0) + (c.headcount && c.headcount !== 'Aucun salarié' ? 1 : 0);
+  const keys = (v) => [...v.names, ...v.c.phones, ...v.c.emails, v.page && `/${v.page}`, v.street && `@${v.street}`, v.c.siret && `#${v.c.siren || v.c.siret.slice(0, 9)}`].filter(Boolean);
+  for (const c of list) {
+    let v = view(c);
+    for (;;) {
+      const seen = new Set();
+      let twin = null;
+      for (const k of keys(v)) {
+        for (const o of index.get(k) ?? []) {
+          if (gone.has(o.c) || seen.has(o) || o.c === v.c) continue;
+          seen.add(o);
+          if (twins(v, o)) twin = o;
+          if (twin) break;
+        }
+        if (twin) break;
+      }
+      if (!twin) break;
+      const [a, b] = rank(v.c) > rank(twin.c) ? [v.c, twin.c] : [twin.c, v.c];
+      unite(a, b);
+      gone.add(b);
+      v = view(a); // la fiche réunie peut en rejoindre une troisième
+    }
+    for (const k of keys(v)) {
+      const at = index.get(k) ?? [];
+      if (at.length < EACH) index.set(k, [...at.filter((o) => o.c !== v.c && !gone.has(o.c)), v]);
+    }
   }
   return gone.size ? list.filter((c) => !gone.has(c)) : list;
+}
+
+function unite(a, b) {
+  // Une opposition à la prospection vaut pour toute la société, et ses contacts ne passent pas à une autre.
+  const same = a.siret && b.siret && (a.siren || a.siret.slice(0, 9)) === (b.siren || b.siret.slice(0, 9));
+  if (b.optout && same) a.optout = true;
+  if (!b.optout || a.optout) add(a, { phones: b.phones, emails: b.emails, urls: [b.website, ...b.links.map((l) => l.url)], form: b.form });
+  a.sources = [...new Set([...a.sources, ...b.sources])];
+  if (!a.activity || (WALLS.test(a.naf ?? '') && b.activity && !b.siret)) Object.assign(a, { section: b.section || a.section, activity: b.activity || a.activity });
+  for (const k of ['address', 'postcode', 'city']) a[k] ||= b[k];
+  if (a.names && b.names) a.names = [...new Set([...a.names, ...b.names])];
+  if (!a.aka && ![a.name, a.legal].some((n) => sameName(words(n ?? ''), words(b.name)))) a.aka = b.name;
 }
