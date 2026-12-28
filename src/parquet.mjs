@@ -1,5 +1,5 @@
 // Lecture à distance de quelques colonnes d'un fichier Parquet, bloc par bloc.
-// Couvre ce qu'écrit Overture : zstd, snappy exclu, pages simples ou par dictionnaire, listes à un niveau.
+// Couvre ce qu'écrit Overture : zstd ou snappy, pages simples ou par dictionnaire, listes à un niveau.
 import { zstdDecompressSync } from 'node:zlib';
 import { Thrift } from './thrift.mjs';
 
@@ -82,6 +82,7 @@ export function readColumn(buf, base, col) {
 
 function inflate(raw, size, codec) {
   if (codec === 0) return raw;
+  if (codec === 1) return unsnap(raw, size);
   if (codec !== 6) throw new Error(`compression Parquet inconnue : ${codec}`);
   return zstdDecompressSync(raw, { maxOutputLength: Math.min(MAX_PAGE, Math.max(1, size)) });
 }
@@ -174,7 +175,54 @@ function plain(buf, pos, count, type) {
     } else if (type === 1) {
       out[i] = buf.readInt32LE(pos);
       pos += 4;
+    } else if (type === 2) {
+      out[i] = String(buf.readBigInt64LE(pos)); // des identifiants, trop longs pour un nombre
+      pos += 8;
     } else throw new Error(`type Parquet inconnu : ${type}`);
   }
+  return out;
+}
+
+/** Décompresse un bloc Snappy : des morceaux de texte et des renvois à ce qui précède. */
+export function unsnap(src, max = MAX_PAGE) {
+  let i = 0;
+  let size = 0;
+  for (let shift = 0; ; shift += 7) {
+    const b = src[i++];
+    size += (b & 127) * 2 ** shift;
+    if (b < 128) break;
+    if (!(shift < 28)) throw new Error('bloc Snappy illisible');
+  }
+  if (size > max) throw new Error('page Parquet trop grosse');
+  const out = Buffer.alloc(size);
+  let o = 0;
+  while (i < src.length) {
+    const tag = src[i++];
+    let n = (tag >> 2) + 1;
+    let back = 0;
+    if ((tag & 3) === 0) {
+      if (n > 60) {
+        const more = n - 60;
+        n = src.readUIntLE(i, more) + 1;
+        i += more;
+      }
+      if (i + n > src.length || o + n > size) throw new Error('bloc Snappy illisible');
+      src.copy(out, o, i, i + n);
+      i += n;
+      o += n;
+      continue;
+    }
+    if ((tag & 3) === 1) {
+      n = ((tag >> 2) & 7) + 4;
+      back = ((tag >> 5) << 8) | src[i++];
+    } else {
+      const wide = (tag & 3) === 2 ? 2 : 4;
+      back = src.readUIntLE(i, wide);
+      i += wide;
+    }
+    if (!back || back > o || o + n > size) throw new Error('bloc Snappy illisible');
+    for (; n > 0; n--, o++) out[o] = out[o - back]; // le renvoi peut se recouvrir lui-même
+  }
+  if (o !== size) throw new Error('bloc Snappy illisible');
   return out;
 }

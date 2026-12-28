@@ -63,9 +63,11 @@ flowchart LR
   R[French company register] --> L
   O[Overture Maps] --> L
   M[OpenStreetMap] --> L
+  F[Foursquare Open Source Places] --> C
   A[French official directories] --> L
   L --> W[Company websites]
   W --> C[Phones, emails, social profiles]
+  X[Common Crawl web archives] --> C
   L --> C
   C --> E[Map, filters, CSV export]
 ```
@@ -77,7 +79,10 @@ flowchart LR
    of writing an address in code. When no website is known, it looks for one and keeps it only if the phone number, company
    number or address matches. In France, it also compares each name with the list of all .fr domain names, and looks for the
    business on the websites of nearby town halls and tourist offices. You can already use the list while this runs.
-3. **It flags what is uncertain.** A contact found at the same address under another name is marked "To check".
+3. **It looks in the past.** Many websites replaced their email with a form, or no longer respond. Knockador finds the address
+   they used to publish in the Common Crawl web archives and in Foursquare's open data, and keeps it only if its domain still
+   receives mail. It never uses the archives of a website that refuses robots.
+4. **It flags what is uncertain.** A contact found at the same address under another name is marked "To check".
 
 Knockador reads only the few megabytes of map data that cover your area. For searches in France, it also downloads two
 national directories and the list of .fr domain names once a month (about 330 MB), and keeps about 30 MB of them.
@@ -174,7 +179,7 @@ directories. Coverage elsewhere depends on how well the area is described in the
 
 ### Where do the phone numbers and emails come from?
 
-From Overture Maps, OpenStreetMap, the companies' own websites and, in France, official directories: renovation contractors
+From Overture Maps, OpenStreetMap, Foursquare's open data, the companies' own websites, their public web archives and, in France, official directories: renovation contractors
 (RGE), organic businesses, health professionals, property inspectors, schools and public services. Town hall and tourist office
 websites are used too. Knockador never invents an address such as
 contact@company.com.
@@ -228,6 +233,8 @@ and every installation picks it up.
 | Source | Used for | License |
 | --- | --- | --- |
 | [Overture Maps Places](https://docs.overturemaps.org/attribution/) | Businesses and contacts worldwide | See Overture's attribution page |
+| [Foursquare Open Source Places](https://opensource.foursquare.com/os-places/), copy hosted by [Source Cooperative](https://source.coop/fused/fsq-os-places) | Websites and emails of businesses already found, February 2025 edition | Apache 2.0, © Foursquare Labs, Inc. |
+| [Common Crawl](https://commoncrawl.org/terms-of-use) | Emails that websites used to publish | See Common Crawl's terms of use |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass, Photon and Nominatim | Businesses, contacts, place search, map | ODbL |
 | [Géoplateforme, IGN](https://geoservices.ign.fr/documentation/services/services-geoplateforme/geocodage) | Postcodes and place search in France | Licence Ouverte |
 | [Recherche d'entreprises](https://recherche-entreprises.api.gouv.fr/) | Official French company register | Licence Ouverte |

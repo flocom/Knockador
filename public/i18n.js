@@ -33,7 +33,7 @@ const EN = {
   'Aucune entreprise ne correspond à ces filtres.': 'No business matches these filters.', 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.': 'No business found. Increase the radius or choose other sectors.',
   'Page de contact': 'Contact page', 'Voir sur Google Maps': 'View on Google Maps', 'À vérifier : « {name} » à la même adresse': 'To check: “{name}” at the same address', 'Aussi connue comme « {name} »': 'Also known as “{name}”',
   'Refuse la prospection': 'Opted out of marketing', 'Son site n’existe plus': 'Its website is gone',
-  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps',
+  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps, Foursquare': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, © OpenStreetMap, Overture Maps, Foursquare',
   'Les suggestions ne répondent pas. Écrivez le lieu en entier, puis lancez la recherche.': 'Suggestions are not responding. Type the full place, then start the search.',
   // Réglages
   'Réglages': 'Settings',
@@ -43,6 +43,9 @@ const EN = {
   'Toutes les sociétés de France, avec SIRET et salariés.': 'Every company in France, with SIRET and headcount.',
   'Commerces et services, dans le monde entier.': 'Shops and services worldwide.',
   'Commerces et services, avec le plus de contacts.': 'Shops and services, with the most contact details.',
+  'Complète les commerces déjà trouvés : sites et e-mails, dans le monde entier.': 'Completes businesses already found: websites and emails, worldwide.',
+  'Chercher dans les archives du web': 'Search the web archives',
+  'Retrouve l’e-mail que montrait un site qui ne l’affiche plus, ou qui a disparu.': 'Finds the email a website used to show, if it no longer does or has gone.',
   'Annuaires officiels français': 'Official French directories',
   'E-mails d’artisans, professionnels de santé, producteurs bio, écoles et services publics, plus les sites des mairies et offices de tourisme.': 'Emails of tradespeople, health professionals, organic producers, schools and public services, plus town hall and tourist office websites.',
   'Recherche des contacts': 'Finding contacts',
@@ -81,7 +84,7 @@ const EN = {
   // Export
   'Nom': 'Name', 'Raison sociale': 'Legal name', 'Enseigne probable': 'Likely trade name', '{name} (à vérifier)': '{name} (to check)', 'Code NAF': 'NAF code', 'Code postal': 'Postcode', 'Ville': 'City', 'Distance (m)': 'Distance (m)',
   'Téléphone': 'Phone', 'E-mail': 'Email', 'Site': 'Website', 'Site disparu': 'Former website', 'Réseaux et annuaires': 'Social and directories', 'Création': 'Founded', 'SIRET': 'SIRET', 'Latitude': 'Latitude', 'Longitude': 'Longitude',
-  'oui': 'yes', 'Sources': 'Sources', 'Registre': 'Register', 'OpenStreetMap': 'OpenStreetMap', 'Overture Maps': 'Overture Maps',
+  'oui': 'yes', 'Sources': 'Sources', 'Registre': 'Register', 'OpenStreetMap': 'OpenStreetMap', 'Overture Maps': 'Overture Maps', 'Foursquare': 'Foursquare',
   'Aucun salarié': 'None', '1 ou 2': '1 or 2', '3 à 5': '3 to 5', '6 à 9': '6 to 9', '10 à 19': '10 to 19', '20 à 49': '20 to 49', '50 à 99': '50 to 99', '100 à 199': '100 to 199', '200 à 249': '200 to 249', '250 à 499': '250 to 499',
   '500 à 999': '500 to 999', '1 000 à 1 999': '1,000 to 1,999', '2 000 à 4 999': '2,000 to 4,999', '5 000 à 9 999': '5,000 to 9,999', '10 000 et plus': '10,000 or more',
   // Secteurs

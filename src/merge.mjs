@@ -123,6 +123,31 @@ export function join(base, others, keep = () => true) {
   return [...base, ...left.filter(keep)];
 }
 
+/**
+ * Rapproche des fiches d'une base plus ancienne : le même nom à côté, ou le même téléphone à la même adresse.
+ * Un commerce a pu en remplacer un autre : l'adresse seule ne prouve rien ici. Rend des paires [fiche, ligne].
+ */
+export function pairs(base, rows) {
+  const cells = new Map();
+  const phones = new Map();
+  const push = (map, k, v) => (map.has(k) ? map.get(k).push(v) : map.set(k, [v]));
+  for (const c of base) {
+    push(cells, `${Math.floor(c.lat / CELL)},${Math.floor(c.lon / CELL)}`, { c, names: names(c) });
+    for (const p of c.phones) push(phones, p, c);
+  }
+  const out = [];
+  for (const o of rows) {
+    const name = words(o.name);
+    const [y, x] = [Math.floor(o.lat / CELL), Math.floor(o.lon / CELL)];
+    const close = [];
+    for (let i = -1; i <= 1; i++) for (let j = -2; j <= 2; j++) for (const r of cells.get(`${y + i},${x + j}`) ?? []) if (r.names.some((n) => sameName(n, name))) close.push(r.c);
+    const near = (list, max) => list.map((c) => [distance(o.lat, o.lon, c.lat, c.lon), c]).filter(([d]) => d <= max).sort((a, b) => a[0] - b[0])[0]?.[1];
+    const c = near(close, NEAR) ?? near(o.phones.flatMap((p) => phones.get(p) ?? []).filter((x) => distance(o.lat, o.lon, x.lat, x.lon) <= 25 || sameStreet(street(o), street(x))), NEAR_PHONE);
+    if (c && !c.optout) out.push([c, o]);
+  }
+  return out;
+}
+
 const TWIN = 150; // mètres
 const SIDE = 60; // mètres, pour un nom identique sans autre preuve
 const WALLS = /^(68\.|64\.|66\.30|70\.10|81\.10|82\.99)/; // murs, holdings, copropriétés : l'activité est ailleurs

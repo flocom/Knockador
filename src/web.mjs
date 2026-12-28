@@ -12,7 +12,7 @@ import { sleep } from './net.mjs';
 import { places, reveal, scripts, wordpress, wordpressPages } from './reveal.mjs';
 
 const MAX = 1_500_000;
-export const DEEP = 2; // à augmenter quand la lecture progresse : les sites restés sans e-mail sont alors relus
+export const DEEP = 3; // à augmenter quand la lecture progresse : les sites restés sans e-mail sont alors relus
 const BUDGET = 30_000; // ms par site
 const SEARCH = 15_000; // ms pour trouver le site d'une entreprise
 const PATIENCE = 800; // ms de calcul par page : au-delà, la page est piégée ou illisible
@@ -206,7 +206,7 @@ const unescape = (s) => {
 
 export const FREE = /@(gmail|googlemail|orange|wanadoo|free|sfr|laposte|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|bbox|neuf|numericable|aol|gmx|bluewin|sunrise|videotron|bell|sympatico|protonmail|proton|skynet|telenet|web|t-online|libero|btinternet)\./;
 // Adresses réservées aux demandes juridiques ou techniques : inutiles pour joindre l'entreprise.
-const ROLE = /^(data|legal|abuse|rss?i|security|webmaster|hostmaster|postmaster|lopd|dsar)@|^[^@]*(\bdpo\b|dpo_|_dpo|rgpd|gdpr|privacy|donnees[-_.]?perso|data[-_.]?protection|protection[-_.]?(des[-_.]?)?donnees|whistle|compliance|ethic|ethique|no-?reply|ne-?pas-?repondre|exercice|marketplace|retractation)[^@]*@|@(.*\.)?(cm2c|apst|cnil|bloctel|[a-z-]*mediat[a-z-]*|ovh|ovhcloud|ionos|1and1|gandi|o2switch|hostinger|infomaniak|planethoster|lws|amen|wix|squarespace|webflow|shopify|wordpress|jimdo|webnode|e-monsite|simplebo|linkeo|solocal)\./;
+export const ROLE = /^(data|legal|infolegale|abuse|rss?i|security|dpd|tech|technique|webmaster|hostmaster|postmaster|lopd|dsar)@|^[^@]*(\bdpo\b|dpo_|_dpo|rgpd|gdpr|privacy|donnees[-_.]?perso|data[-_.]?protection|protection[-_.]?(des[-_.]?)?donnees|whistle|compliance|ethic|ethique|no-?reply|ne-?pas-?repondre|exercice|migration|marketplace|retractation)[^@]*@|@(.*\.)?(cm2c|apst|cnil|bloctel|[a-z-]*mediat[a-z-]*|ovh|ovhcloud|ionos|1and1|gandi|o2switch|hostinger|infomaniak|planethoster|lws|amen|wix|squarespace|webflow|shopify|wordpress|jimdo|webnode|e-monsite|simplebo|linkeo|solocal)\./;
 // Une fin inconnue trahit une adresse collée au mot suivant dans le texte.
 // Hébergeur, agence web, médiateur… : leur adresse figure souvent sur les sites de leurs clients.
 const OTHERS = /h[ée]berg|r[ée]alis|conception|cr[ée]ation|cr[ée]é|webmaster|agence web|d[ée]velopp|cr[ée]dits?|propuls|m[ée]diat|cnil|d[ée]l[ée]gu|donn[ée]es perso|r[ée]tract|template|th[eè]me/i;
@@ -375,17 +375,20 @@ export async function visit(address, { agent, signal, country = '', gap = 400, a
     return r.status === 200 ? take(r.text, r.url, legal) : null;
   };
   const refused = accept ? null : out;
-  if (!allowed(address)) return refused;
+  const closed = () => (accept ? null : { ...out, closed: true }); // le site ne veut pas de robots : on ne le cherche pas ailleurs
+  if (!allowed(address)) return closed();
   const home = await get(address);
   if (home.status === 404 || home.status === 410) {
     // La fiche pointe parfois vers une page disparue d'un site toujours en ligne.
     const root = new URL('/', address).href;
-    if (root === address || !allowed(root)) return refused;
+    if (!allowed(root)) return closed();
+    if (root === address) return refused;
     const r = await get(root);
     if (r.status !== 200) return refused;
     Object.assign(home, r);
   }
   if (passing(home.status)) throw Object.assign(new Error('site momentanément indisponible'), { code: 'EBUSY' });
+  if ([401, 403, 451].includes(home.status)) return closed();
   if (home.status !== 200) return refused;
   if (accept) {
     if (platform(home.url)) return null;

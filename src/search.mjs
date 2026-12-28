@@ -4,11 +4,12 @@ import { add, modern } from './contact.mjs';
 import { getSetting, setSetting, tx } from './db.mjs';
 import { merge } from './importer.mjs';
 import { distance } from './geo.mjs';
-import { bySiret, dedupe, join, sameName, words } from './merge.mjs';
+import { bySiret, dedupe, join, pairs, sameName, words } from './merge.mjs';
+import { delivers } from './mail.mjs';
 import { townOf } from './names.mjs';
 import { options, setOptions } from './settings.mjs';
 import { matcher } from './sources/directories.mjs';
-import { DEEP, discover, gone, guesses, own, visit } from './web.mjs';
+import { DEEP, discover, gone, guesses, own, ROLE, visit } from './web.mjs';
 
 // Territoires couverts par le registre français.
 const FRANCE = new Set(['FR', 'GP', 'MQ', 'GF', 'RE', 'YT', 'BL', 'MF', 'PM']);
@@ -17,6 +18,8 @@ const MAX_SITES = 4000;
 const VISITS = 40; // sites lus en même temps, jamais deux pages d'un même site
 const MAX_GUESS = 3000; // entreprises sans site connu dont on cherche le site
 const GUESSES = 40;
+const DIGS = 3; // sites cherchés en même temps dans les archives
+const DIG_TIME = 5 * 60_000; // la suite se fait à l'actualisation suivante
 const SITE_LIFE = 30 * 24 * 3600_000;
 const SHARED = 5; // au-delà, le site est celui d'une enseigne nationale : ses contacts ne sont pas ceux du lieu
 const SURE = 0.5; // confiance minimale d'Overture pour un lieu qu'aucune autre source ne connaît
@@ -27,8 +30,8 @@ export class Searches {
   #running = null; // { id, stop, count, ratio }
   #visiting = null;
 
-  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, domains = null, portals = null, agent, log = console, web = { visit, gone, discover } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, domains, portals, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, domains = null, portals = null, foursquare = null, archive = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, domains, portals, foursquare, archive, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
     this.#tidy();
@@ -268,6 +271,18 @@ export class Searches {
         if (same.length === 1 && add(same[0], { urls: [h.url] }, country)) write(same[0]);
       }
     }
+    if (this.foursquare && use.foursquare) {
+      const places = await calm(this.foursquare.search({ lat, lon, radius, signal }), 'Foursquare', []);
+      const found = pairs(list, places);
+      const good = new Set();
+      await Promise.all(found.flatMap(([c, o]) => (lacking(c) ? o.emails : [])).map(async (e) => !ROLE.test(e) && (await delivers(e)) && good.add(e)));
+      signal.throwIfAborted();
+      for (const [c, o] of found) {
+        if (!add(c, { emails: lacking(c) ? o.emails.filter((e) => good.has(e)) : [], phones: c.phones.length ? [] : o.phones, urls: [o.website, ...o.links.map((l) => l.url)] }, country)) continue;
+        c.sources = [...new Set([...c.sources, 'foursquare'])];
+        write(c);
+      }
+    }
     const hosts = new Map();
     for (const c of list) {
       if (!c.website) continue;
@@ -321,7 +336,9 @@ export class Searches {
       for (let c; (c = seek.shift()); step()) {
         if (c.emails.length || c.website) continue;
         const key = `?${DEEP}|${guesses(c, country)[0] ?? domains.get(c)?.[0]}|${c.postcode}|${c.address}`;
-        const old = known.get(key, Date.now() - SITE_LIFE);
+        // Un site déjà trouvé, avec son e-mail, le reste quand la lecture progresse.
+        const past = known.get(key.replace(/^\?\d+/, `?${DEEP - 1}`), Date.now() - SITE_LIFE);
+        const old = known.get(key, Date.now() - SITE_LIFE) ?? (JSON.parse(past?.data ?? 'null')?.emails.length ? past : undefined);
         const found = old ? JSON.parse(old.data) : await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c) }, { agent: this.agent, signal, country, hosts: domains.get(c) ?? [] });
         signal.throwIfAborted();
         if (!old && found !== undefined) keep.run(key, Date.now(), JSON.stringify(found));
@@ -383,6 +400,32 @@ export class Searches {
     };
     await Promise.all([local().then(step), ...Array.from({ length: GUESSES }, find)]);
     await Promise.all(Array.from({ length: VISITS }, () => read(again, true)));
+    // Toujours pas d'adresse, ou un site disparu : celle qu'il montrait les années passées.
+    const old = this.archive && use.archives && !this.archive.resting ? list.filter((c) => lacking(c) && !c.optout && (c.website || c.oldSite)) : [];
+    const surt = (c) => new URL(c.website || c.oldSite).hostname.split('.').reverse().join('.');
+    old.sort((a, b) => (surt(a) < surt(b) ? -1 : 1)); // des sites voisins dans l'index se cherchent ensemble
+    total += old.length;
+    const until = Date.now() + DIG_TIME;
+    const dig = async () => {
+      for (let c; old.length && Date.now() < until && !this.archive.resting; step()) {
+        c = old.shift();
+        const address = c.website || c.oldSite;
+        const host = new URL(address).hostname.replace(/^www\./, '');
+        const shut = [host, host + new URL(address).pathname.replace(/\/$/, '')].some((k) => JSON.parse(known.get(k, 0)?.data ?? 'null')?.closed);
+        if (hosts.get(host)?.length > SHARED || shut) continue;
+        const key = `#archive|${address}`;
+        let emails = store.get(key, SITE_LIFE);
+        if (!emails) {
+          emails = await calm(this.archive.emails(address, { names: [c.name, c.aka].filter(Boolean), town: townOf(c).replace(/ /g, ''), signal }), 'Archives du web', null);
+          if (!emails) continue;
+          store.put(key, emails);
+        }
+        const alive = [];
+        for (const e of own({ ...c, website: address }, { emails }).emails) if (await delivers(e)) alive.push(e);
+        if (add(c, { emails: alive.slice(0, 3) }, country)) write(c);
+      }
+    };
+    await Promise.all(Array.from({ length: DIGS }, dig));
     return { missed, unsought, late: late || loading };
   }
 

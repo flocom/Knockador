@@ -1,7 +1,7 @@
 // Réglages choisis à l'écran. Tout est actif par défaut : rien n'est à régler pour se servir de Knockador.
 import { getSetting, setSetting } from './db.mjs';
 
-export const DEFAULTS = { registre: true, osm: true, overture: true, annuaires: true, sites: true, trouver: true, rayon: 1000 };
+export const DEFAULTS = { registre: true, osm: true, overture: true, foursquare: true, annuaires: true, sites: true, trouver: true, archives: true, rayon: 1000 };
 
 export function options(db) {
   try {
