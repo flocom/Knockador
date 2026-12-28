@@ -8,6 +8,7 @@ import { gzip } from 'node:zlib';
 import { SECTIONS, filter } from '../public/filters.js';
 import { pick, tr } from '../public/i18n.js';
 import { activityIn } from './activity.mjs';
+import { clean } from './importer.mjs';
 import { fail } from './auth.mjs';
 import { toCsv } from './csv.mjs';
 
@@ -57,6 +58,12 @@ export function createServer({ auth, searches, places, version, log = console })
     'GET recherches/:id': (c) => c.search,
     'DELETE recherches/:id': (c) => (searches.remove(c.search.id), { ok: true }),
     'POST recherches/:id/relancer': (c) => searches.again(c.search.id),
+    'POST recherches/:id/importer': (c) => {
+      const rows = Array.isArray(c.body.rows) ? clean(c.body.rows) : [];
+      if (!rows.length) throw fail(400, 'Aucune entreprise reconnue dans ce fichier. Il faut une colonne de nom et au moins un contact.');
+      if (searches.busy(c.search.id)) throw fail(409, 'Attendez la fin de la recherche en cours.');
+      return searches.import(c.search.id, rows);
+    },
     'GET recherches/:id/entreprises': (c) => companies(c),
     'GET recherches/:id/export.csv': (c) => {
       const g = (k) => c.query.get(k) ?? '';
@@ -87,7 +94,7 @@ export function createServer({ auth, searches, places, version, log = console })
       c.search = /^\d{1,15}$/.test(id) && searches.get(Number(id));
       if (!c.search) throw fail(404, 'Cette recherche n’existe plus.');
     }
-    if (req.method === 'POST') c.body = await json(req);
+    if (req.method === 'POST') c.body = await json(req, name.endsWith('/importer') ? 12_000_000 : 20_000);
     const out = await routes[name](c);
     if (Buffer.isBuffer(out)) return send(req, res, 200, out);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -153,10 +160,10 @@ function sameSite(req) {
   if (req.method === 'POST' && !/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw fail(415, 'Format refusé.');
 }
 
-async function json(req) {
+async function json(req, max) {
   let raw = '';
   req.setEncoding('utf8');
-  for await (const p of req) if ((raw += p).length > 20_000) throw fail(413, 'Demande trop longue.');
+  for await (const p of req) if ((raw += p).length > max) throw fail(413, 'Demande trop longue.');
   try {
     const v = JSON.parse(raw || '{}');
     if (v && typeof v === 'object') return v;

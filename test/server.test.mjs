@@ -71,6 +71,27 @@ test('langue : écran, erreurs et export suivent la demande', async (t) => {
   assert.match(await res.text(), /^\uFEFF?Name,Legal name/);
 });
 
+test('import : complète la liste, survit à une actualisation, refuse un fichier vide', async (t) => {
+  const { call, auth, searches } = await app(t);
+  await call('POST', '/api/installation', { code: auth.code(), password: PASS });
+  const s = await (await call('POST', '/api/recherches', { lat: 1, lon: 1, radius: 500 })).json();
+  await until(() => searches.idle);
+  const url = `/api/recherches/${s.id}/importer`;
+  assert.equal((await call('POST', url, { rows: [] })).status, 400);
+  assert.equal((await call('POST', url, { rows: 'x' })).status, 400);
+  const rows = [{ name: 'Importée', lat: '1', lon: '1', emails: ['ici@importee.fr'] }];
+  assert.deepEqual(await (await call('POST', url, { rows })).json(), { completed: 0, added: 1, ignored: 0 });
+  await until(() => searches.idle);
+  assert.equal(searches.get(s.id).status, 'fini');
+  assert.match(searches.get(s.id).message[0][0], /^Import/);
+  searches.again(s.id);
+  await until(() => searches.idle);
+  assert.ok(searches.companies(s.id).some((c) => c.emails[0] === 'ici@importee.fr'), 'gardée après actualisation');
+  searches.db.prepare("UPDATE searches SET status='contacts'").run();
+  assert.equal((await call('POST', url, { rows })).status, 409);
+  assert.equal((await call('POST', '/api/recherches', { x: 'y'.repeat(30_000) })).status, 413);
+});
+
 test('connexion : essais limités, et par visiteur', async (t) => {
   const { call, auth } = await app(t);
   await auth.setup('x', auth.code(), PASS);

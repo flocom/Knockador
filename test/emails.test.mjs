@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { Directories, SOURCES, csvRows, matcher } from '../src/sources/directories.mjs';
+import { csvRows } from '../public/importer.js';
+import { Directories, SOURCES, matcher } from '../src/sources/directories.mjs';
 import { extract, visit } from '../src/web.mjs';
 
 const WANTED = 'bonjour@cafe-ole.fr';

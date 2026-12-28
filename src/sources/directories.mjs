@@ -5,6 +5,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { createGunzip, createGzip } from 'node:zlib';
+import { csvRows } from '../../public/importer.js';
 import { email, phone } from '../contact.mjs';
 import { words } from '../merge.mjs';
 import { getJson } from '../net.mjs';
@@ -27,31 +28,6 @@ export const SOURCES = [
     row: (r) => ({ siret: '', postcode: r.CP, person: `${r.Prenom} ${r.Nom}`, names: [r.Societe], phones: [r.Tel1, r.Tel2], email: r.email }),
   },
 ];
-
-/** Lignes d'un fichier dont les champs peuvent contenir le séparateur ou un retour à la ligne entre guillemets. */
-export function* csvRows(text, separator) {
-  let row = [];
-  let cell = '';
-  let inside = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inside) {
-      if (c !== '"') cell += c;
-      else if (text[i + 1] === '"') cell += text[++i];
-      else inside = false;
-    } else if (c === '"') inside = true;
-    else if (c === separator) {
-      row.push(cell);
-      cell = '';
-    } else if (c === '\n') {
-      row.push(cell.replace(/\r$/, ''));
-      yield row;
-      row = [];
-      cell = '';
-    } else cell += c;
-  }
-  if (cell || row.length) yield [...row, cell];
-}
 
 export class Directories {
   #loading = new Map();

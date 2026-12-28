@@ -32,6 +32,14 @@ CREATE INDEX companies_distance ON companies(search_id, distance);`,
   `
 -- Sites déjà visités : ils ne sont pas relus à chaque recherche.
 CREATE TABLE sites (host TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL) WITHOUT ROWID;`,
+  `
+-- Fichiers importés : ils complètent de nouveau la liste à chaque actualisation.
+CREATE TABLE imports (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  search_id INTEGER NOT NULL REFERENCES searches(id) ON DELETE CASCADE,
+  data      TEXT NOT NULL
+);
+CREATE INDEX imports_search ON imports(search_id);`,
 ];
 
 export function openDb(file) {

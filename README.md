@@ -46,6 +46,8 @@ uses open data, needs no API key and runs in a single Docker container on your o
 - **Complete company register in France.** Every open establishment in the official register, with SIRET number,
   activity code, address and headcount.
 - **Trade filters.** 19 sectors, from construction to health, plus free text search.
+- **Import.** Complete a list with contacts you already have, from a CSV or JSON file. Lines are matched by company number,
+  social page, phone number, name and place, and new websites are read for emails.
 - **CSV export.** Opens directly in Excel, LibreOffice or Google Sheets, and can be imported into a CRM.
 - **No API key, no `.env` file.** No Google Maps account, no Redis, no Postgres. SQLite only.
 - **Automatic updates.** New GitHub releases are installed within minutes, with rollback if a version does not start.
@@ -179,6 +181,12 @@ them. Many small companies publish no email anywhere, and those stay without one
 
 Yes. The CSV export follows the filters on screen. It has 22 columns, including phone, email, website, social profiles,
 address, distance, activity and coordinates. Columns are in English or French, like the interface.
+
+### Can I add contacts from another tool or a data provider?
+
+Yes. Open a search and choose **Import**. Knockador recognises common column names in English and French, such as name,
+phone, email, website, address, SIRET, latitude and longitude. Imported contacts are kept when you refresh the search. You
+are responsible for having the right to use the data you import.
 
 ### How large can the search area be?
 

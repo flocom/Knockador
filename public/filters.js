@@ -5,7 +5,7 @@ export const SECTIONS = {
   N: 'Services aux entreprises', O: 'Administration', P: 'Enseignement', Q: 'Santé et social', R: 'Loisirs et culture', S: 'Services aux particuliers', T: 'Ménages employeurs', U: 'Organisations internationales',
 };
 
-export const SOURCES = { registre: 'Registre', osm: 'OpenStreetMap', overture: 'Overture Maps' };
+export const SOURCES = { registre: 'Registre', osm: 'OpenStreetMap', overture: 'Overture Maps', import: 'Fichier importé' };
 
 /** +33299569641 -> 02 99 56 96 41 en français ; les autres gardent leur indicatif. */
 export function showPhone(p, lang = 'fr') {

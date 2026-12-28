@@ -1,5 +1,6 @@
 import { SECTIONS, filter, mapsLink, reachable, showPhone } from './filters.js';
 import { notes, pick, tr } from './i18n.js';
+import { readFile } from './importer.js';
 
 const $ = (id) => document.getElementById(id);
 const RADII = [100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10_000, 15_000, 20_000, 30_000, 40_000, 50_000];
@@ -413,7 +414,7 @@ function drawHead() {
     ? t('Lecture des sites pour trouver d’autres contacts : {n} sur {all}. Vous pouvez déjà utiliser la liste.', { n: current.found, all: current.sites })
     : t('Lecture des sites pour trouver d’autres contacts. Vous pouvez déjà utiliser la liste.');
   $('note').hidden = !$('note').textContent;
-  $('again').disabled = busy(current);
+  $('again').disabled = $('import').disabled = busy(current);
   const q = new URLSearchParams([...Object.entries(filters()).filter(([, v]) => v), ['lang', LANG]]);
   $('export').href = `api/recherches/${current.id}/export.csv?${q}`;
   $('export').hidden = !shown.length;
@@ -482,6 +483,23 @@ async function openApp() {
   };
   $('again').onclick = async () => {
     await api(`recherches/${current.id}/relancer`, { method: 'POST' }).catch((e) => alert(e.message));
+    await refresh();
+  };
+  $('import').onclick = () => $('file').click();
+  $('file').onchange = async () => {
+    const [file] = $('file').files;
+    $('file').value = '';
+    if (!file) return;
+    $('import').disabled = true;
+    try {
+      const bytes = await file.arrayBuffer();
+      let text = new TextDecoder().decode(bytes);
+      if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(bytes); // fichier enregistré par Excel
+      await api(`recherches/${current.id}/importer`, { method: 'POST', body: { rows: readFile(text) } });
+    } catch (e) {
+      alert(e.message);
+    }
+    $('import').disabled = false;
     await refresh();
   };
   $('logout').onclick = async () => {

@@ -15,6 +15,12 @@ une liste à filtrer, puis s'exportent en CSV pour Excel.
 Aucune clé d'API et aucun fichier `.env` ne sont nécessaires. L'écran est en français ou en anglais, selon la langue du
 navigateur ; un menu permet d'en changer.
 
+## Importer des contacts
+
+Le bouton **Importer** complète une recherche avec un fichier CSV ou JSON : fournisseur de données, autre outil ou vos propres
+clients. Les lignes sont rapprochées par SIRET, page sociale, téléphone, nom et lieu. Les entreprises manquantes de la zone
+sont ajoutées, et leur site est lu pour y chercher un e-mail. À vous de vérifier que vous avez le droit d'utiliser ces données.
+
 ## D'où viennent les contacts
 
 1. Overture Maps et OpenStreetMap, dans le monde entier.

@@ -22,7 +22,9 @@ const EN = {
   '{r} joignables : {p} avec téléphone, {e} avec e-mail. {s} sans site web.': '{r} reachable: {p} with phone, {e} with email. {s} without a website.',
   'Lecture des sites pour trouver d’autres contacts. Vous pouvez déjà utiliser la liste.': 'Reading websites to find more contacts. You can already use the list.',
   'Lecture des sites pour trouver d’autres contacts : {n} sur {all}. Vous pouvez déjà utiliser la liste.': 'Reading websites to find more contacts: {n} of {all}. You can already use the list.',
-  'Actualiser': 'Refresh', 'Exporter en CSV': 'Export to CSV',
+  'Actualiser': 'Refresh', 'Exporter en CSV': 'Export to CSV', 'Importer': 'Import', 'Compléter la liste avec un fichier CSV ou JSON de contacts': 'Complete the list with a CSV or JSON file of contacts', 'Fichier importé': 'Imported file',
+  'Import : {a} complétées, {b} ajoutées, {c} sans correspondance dans cette zone.': 'Import: {a} completed, {b} added, {c} with no match in this area.',
+  'Aucune entreprise reconnue dans ce fichier. Il faut une colonne de nom et au moins un contact.': 'No business recognised in this file. It needs a name column and at least one contact.', 'Attendez la fin de la recherche en cours.': 'Wait for the current search to finish.',
   // Filtres et liste
   'Filtrer : nom, activité, rue, SIRET': 'Filter: name, activity, street, SIRET', 'Filtrer la liste': 'Filter the list', 'Activité': 'Activity', 'Toutes les activités': 'All sectors', 'Contact': 'Contact',
   'Avec ou sans contact': 'Any contact status', 'Joignables': 'Reachable', 'Avec téléphone': 'With phone', 'Avec e-mail': 'With email', 'Sans site web': 'No website', 'Avec salariés': 'With employees',

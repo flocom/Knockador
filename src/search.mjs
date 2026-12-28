@@ -2,6 +2,7 @@
 // Chaque recherche a deux temps : la liste (bases ouvertes), puis les contacts (visite des sites).
 import { add, modern } from './contact.mjs';
 import { tx } from './db.mjs';
+import { merge } from './importer.mjs';
 import { bySiret, join } from './merge.mjs';
 import { matcher } from './sources/directories.mjs';
 import { discover, gone, guesses, visit } from './web.mjs';
@@ -19,6 +20,7 @@ const SURE = 0.5; // confiance minimale d'Overture pour un lieu qu'aucune autre 
 
 export class Searches {
   #queue = [];
+  #imported = new Map(); // recherches dont seule la lecture des sites est à refaire, avec leur message
   #running = null; // { id, stop, count, ratio }
 
   constructor({ db, registry, osm, overture, labels = [], directories = null, agent, log = console, web = { visit, gone, discover } }) {
@@ -40,14 +42,41 @@ export class Searches {
 
   /** Relance une recherche. L'ancienne liste reste lisible jusqu'à l'arrivée de la nouvelle. */
   again(id) {
-    if (['attente', 'encours', 'contacts'].includes(this.get(id)?.status)) return this.get(id);
+    if (this.busy(id)) return this.get(id);
     this.db.prepare("UPDATE searches SET status='attente', message='' WHERE id=?").run(id);
     this.#push(id);
     return this.get(id);
   }
 
+  busy(id) {
+    return ['attente', 'encours', 'contacts'].includes(this.get(id)?.status);
+  }
+
+  /** Complète la liste avec les lignes d'un fichier, puis cherche les contacts des nouveaux sites. */
+  import(id, rows) {
+    const s = this.get(id);
+    const { list, completed, added, ignored } = merge(this.companies(id), rows, s);
+    const data = JSON.stringify(rows);
+    const notes = [['Import : {a} complétées, {b} ajoutées, {c} sans correspondance dans cette zone.', { a: completed, b: added, c: ignored }]];
+    tx(this.db, () => {
+      if (completed + added && !this.db.prepare('SELECT 1 FROM imports WHERE search_id=? AND data=?').get(id, data)) this.db.prepare('INSERT INTO imports(search_id,data) VALUES(?,?)').run(id, data);
+      this.#save(id, list);
+      this.db.prepare("UPDATE searches SET status='contacts', message=?, total=? WHERE id=?").run(JSON.stringify(notes), list.length, id);
+    });
+    this.#imported.set(id, notes);
+    this.#push(id);
+    return { completed, added, ignored };
+  }
+
+  #save(id, list) {
+    this.db.prepare('DELETE FROM companies WHERE search_id=?').run(id);
+    const put = this.db.prepare('INSERT OR REPLACE INTO companies VALUES(?,?,?,?)');
+    for (const { names, ...c } of list) put.run(id, c.key, c.distance, JSON.stringify(c));
+  }
+
   remove(id) {
     this.#queue = this.#queue.filter((x) => x !== id);
+    this.#imported.delete(id);
     if (this.#running?.id === id) this.#running.stop.abort(new Error('supprimée'));
     this.db.prepare('DELETE FROM searches WHERE id=?').run(id);
   }
@@ -88,12 +117,12 @@ export class Searches {
     if (id === undefined) return;
     const run = (this.#running = { id, stop: new AbortController(), count: 0, ratio: 0 });
     try {
-      this.db.prepare("UPDATE searches SET status='encours' WHERE id=?").run(id);
-      const { list, notes } = await this.#collect(this.get(id), run);
-      tx(this.db, () => {
-        this.db.prepare('DELETE FROM companies WHERE search_id=?').run(id);
-        const put = this.db.prepare('INSERT OR REPLACE INTO companies VALUES(?,?,?,?)');
-        for (const { names, ...c } of list) put.run(id, c.key, c.distance, JSON.stringify(c));
+      const after = this.#imported.get(id);
+      this.#imported.delete(id);
+      if (!after) this.db.prepare("UPDATE searches SET status='encours' WHERE id=?").run(id);
+      const { list, notes } = after ? { list: this.companies(id), notes: after } : await this.#collect(this.get(id), run);
+      if (!after) tx(this.db, () => {
+        this.#save(id, list);
         this.db.prepare("UPDATE searches SET status='contacts', message=?, total=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), list.length, Date.now(), id);
       });
       Object.assign(run, { count: 0, ratio: 0 });
@@ -139,6 +168,7 @@ export class Searches {
     for (const l of labels) if (Array.isArray(l)) bySiret(list, l);
     list = join(list, osm.companies ?? []);
     list = join(list, overture.companies ?? [], (o) => o.sure >= SURE);
+    for (const r of this.db.prepare('SELECT data FROM imports WHERE search_id=? ORDER BY id').all(s.id)) list = merge(list, JSON.parse(r.data), s).list;
     list.sort((a, b) => a.distance - b.distance);
     if (list.length > MAX_LIST) {
       list.length = MAX_LIST;
