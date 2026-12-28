@@ -54,15 +54,28 @@ export class Auth {
     if (typeof password !== 'string' || password.length < 10 || password.length > 200) {
       throw fail(400, 'Choisissez un mot de passe d’au moins 10 caractères.');
     }
-    const salt = randomBytes(16);
-    const hash = await derive(password, salt, 32, COST);
+    const secret = await seal(password);
     if (this.configured) throw fail(409, 'Un mot de passe est déjà choisi.');
-    setSetting(this.db, 'password', `${salt.toString('base64')}.${hash.toString('base64')}`);
+    setSetting(this.db, 'password', secret);
     dropSetting(this.db, 'setup_code');
     return this.#open();
   }
 
+  /** Change le mot de passe et ferme toutes les sessions. Rend une nouvelle session pour cet appareil. */
+  async change(client, current, password) {
+    await this.#verify(client, current);
+    if (typeof password !== 'string' || password.length < 10 || password.length > 200) throw fail(400, 'Choisissez un mot de passe d’au moins 10 caractères.');
+    setSetting(this.db, 'password', await seal(password));
+    this.db.exec('DELETE FROM sessions');
+    return this.#open();
+  }
+
   async login(client, password) {
+    await this.#verify(client, password);
+    return this.#open();
+  }
+
+  async #verify(client, password) {
     this.#guard(client);
     const saved = getSetting(this.db, 'password');
     if (!saved) throw fail(409, 'Aucun mot de passe n’est encore choisi.');
@@ -72,7 +85,6 @@ export class Auth {
     const [salt, hash] = saved.split('.').map((x) => Buffer.from(x, 'base64'));
     if (!timingSafeEqual(await derive(password, salt, 32, COST), hash)) throw fail(401, 'Mot de passe incorrect.');
     this.#fails.delete(client);
-    return this.#open();
   }
 
   logout(req) {
@@ -117,6 +129,11 @@ export class Auth {
     this.#count(client);
     throw fail(401, message);
   }
+}
+
+async function seal(password) {
+  const salt = randomBytes(16);
+  return `${salt.toString('base64')}.${(await derive(password, salt, 32, COST)).toString('base64')}`;
 }
 
 function token(req) {

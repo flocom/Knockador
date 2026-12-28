@@ -132,3 +132,20 @@ tbody tr.on { background: var(--brass-soft); }
   td.num { grid-column: 2; grid-row: 1; }
   td a { max-width: 100%; padding-block: 4px; }
 }
+
+dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0 24px 24px; border: 0; border-radius: 12px; color: inherit; overflow: auto; }
+dialog::backdrop { background: rgb(10 30 24 / .55); }
+dialog > header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 18px 0 12px; background: #fff; }
+dialog h2 { margin: 0; font-size: 20px; }
+dialog h3, dialog legend { margin: 0 0 8px; padding: 0; font-size: 15px; font-weight: 700; }
+dialog fieldset { margin: 0 0 20px; padding: 0; border: 0; }
+dialog fieldset label { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; font-weight: 400; }
+dialog fieldset label.line { align-items: center; }
+dialog fieldset label.line select { width: auto; }
+dialog fieldset input { flex: none; margin-top: 2px; }
+dialog small { display: block; color: var(--soft); }
+dialog section, dialog #password { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+dialog #password { display: grid; gap: 12px; }
+dialog #password button { justify-self: start; }
+dialog .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0; }
+dialog .note { position: sticky; bottom: 0; margin: 16px 0 0; }

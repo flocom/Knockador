@@ -33,9 +33,13 @@ export function createServer({ auth, searches, places, version, log = console })
       auth.logout(c.req);
       return enter(c, '');
     },
+    'GET reglages': () => searches.settings,
+    'POST reglages': (c) => searches.configure(c.body),
+    'POST motdepasse': async (c) => enter(c, await auth.change(c.client, c.body.current, c.body.password)),
+    'POST sites/oublier': () => searches.forget(),
     'GET lieux': async (c) => {
       const q = (c.query.get('q') ?? '').trim().slice(0, 200);
-      return q.length < 2 ? [] : outside(places.find(q, c.lang));
+      return q.length < 2 ? [] : outside(places.find(q, c.lang, c.query.has('valider')));
     },
     'GET lieu': (c) => outside(places.at(number(c.query.get('lat'), -90, 90), number(c.query.get('lon'), -180, 180), c.lang)),
     'GET recherches': () => searches.list(),
@@ -49,7 +53,7 @@ export function createServer({ auth, searches, places, version, log = console })
       let label = String(b.label ?? '').trim().slice(0, 200);
       let country = String(b.country ?? '').toUpperCase();
       if (!/^[A-Z]{2}$/.test(country) || !label) {
-        const p = await outside(places.at(lat, lon, c.lang));
+        const p = await places.at(lat, lon, c.lang).catch(() => null); // la recherche marche aussi sans nom de lieu
         label ||= p?.label ?? `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
         country = p?.country ?? '';
       }

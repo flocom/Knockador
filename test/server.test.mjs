@@ -92,6 +92,18 @@ test('import : complète la liste, survit à une actualisation, refuse un fichie
   assert.equal((await call('POST', '/api/recherches', { x: 'y'.repeat(30_000) })).status, 413);
 });
 
+test('réglages : lecture, changement et mot de passe, seulement une fois connecté', async (t) => {
+  const { call, auth } = await app(t);
+  assert.equal((await call('GET', '/api/reglages')).status, 401);
+  await call('POST', '/api/installation', { code: auth.code(), password: PASS });
+  assert.equal((await (await call('GET', '/api/reglages')).json()).options.osm, true);
+  assert.equal((await (await call('POST', '/api/reglages', { osm: false })).json()).options.osm, false);
+  assert.deepEqual((await (await call('POST', '/api/sites/oublier', {})).json()).sites, 0);
+  assert.equal((await call('POST', '/api/motdepasse', { current: 'faux', password: 'nouveau-mot-de-passe' })).status, 401);
+  assert.equal((await call('POST', '/api/motdepasse', { current: PASS, password: 'nouveau-mot-de-passe' })).status, 200);
+  assert.equal((await call('GET', '/api/reglages')).status, 200, 'cet appareil reste connecté');
+});
+
 test('connexion : essais limités, et par visiteur', async (t) => {
   const { call, auth } = await app(t);
   await auth.setup('x', auth.code(), PASS);

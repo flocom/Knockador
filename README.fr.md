@@ -21,6 +21,11 @@ Le bouton **Importer** complète une recherche avec un fichier CSV ou JSON : fou
 clients. Les lignes sont rapprochées par SIRET, page sociale, téléphone, nom et lieu. Les entreprises manquantes de la zone
 sont ajoutées, et leur site est lu pour y chercher un e-mail. À vous de vérifier que vous avez le droit d'utiliser ces données.
 
+## Réglages
+
+Le lien **Réglages**, en haut à gauche, permet de choisir les bases consultées, la lecture des sites et le rayon proposé, de faire
+relire les sites et de changer le mot de passe. Tout est activé au départ : il n'y a rien à régler pour commencer.
+
 ## D'où viennent les contacts
 
 1. Overture Maps et OpenStreetMap, dans le monde entier.
@@ -118,7 +123,8 @@ npm start
 [diagnostiqueurs immobiliers](https://www.data.gouv.fr/datasets/annuaire-des-diagnostiqueurs-immobiliers/) et
 [annuaire de l'éducation](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) (Licence Ouverte),
 [Overture Maps](https://docs.overturemaps.org/attribution/) (voir ses licences),
-[OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass et Photon (ODbL),
+[OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass, Photon et Nominatim (ODbL),
+[Géoplateforme de l'IGN](https://geoservices.ign.fr/documentation/services/services-geoplateforme/geocodage) (Licence Ouverte),
 [Leaflet](https://leafletjs.com/) (BSD-2).
 
 ## Licence

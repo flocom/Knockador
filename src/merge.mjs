@@ -121,3 +121,30 @@ export function join(base, others, keep = () => true) {
   });
   return [...base, ...left.filter(keep)];
 }
+
+const TWIN = 150; // mètres
+
+/** Réunit les fiches d'un même commerce : même nom et même téléphone ou même page web, à quelques pas. */
+export function dedupe(list) {
+  const seen = new Map();
+  const gone = new Set();
+  const rank = (c) => (c.siret ? 10 : 0) + c.sources.length;
+  for (const c of list) {
+    const name = words(c.name).join(' ');
+    if (!name) continue;
+    const keys = [...c.phones, c.website].filter(Boolean).map((k) => `${name}|${k}`);
+    const twin = keys.flatMap((k) => seen.get(k) ?? []).find((o) => !gone.has(o) && !(o.siret && c.siret) && distance(o.lat, o.lon, c.lat, c.lon) <= TWIN);
+    let kept = c;
+    if (twin) {
+      const [a, b] = rank(c) > rank(twin) ? [c, twin] : [twin, c];
+      add(a, { phones: b.phones, emails: b.emails, urls: [b.website, ...b.links.map((l) => l.url)], form: b.form });
+      a.sources = [...new Set([...a.sources, ...b.sources])];
+      if (!a.activity) Object.assign(a, { section: a.section || b.section, activity: b.activity });
+      for (const k of ['address', 'postcode', 'city']) a[k] ||= b[k];
+      gone.add(b);
+      kept = a;
+    }
+    for (const k of keys) seen.set(k, [...(seen.get(k) ?? []), kept]);
+  }
+  return gone.size ? list.filter((c) => !gone.has(c)) : list;
+}

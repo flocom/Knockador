@@ -11,6 +11,8 @@ import { sleep } from './net.mjs';
 import { places, reveal, scripts, wordpress, wordpressPages } from './reveal.mjs';
 
 const MAX = 1_500_000;
+const BUDGET = 30_000; // ms par site
+const SEARCH = 15_000; // ms pour trouver le site d'une entreprise
 const PATIENCE = 800; // ms de calcul par page : au-delà, la page est piégée ou illisible
 
 /** Lance un calcul sur un texte venu d'ailleurs, arrêté de force s'il dure trop : il ne doit jamais bloquer le serveur. */
@@ -217,7 +219,9 @@ export function extract(html, address, { legal = false } = {}) {
  */
 export async function visit(address, { agent, signal, country = '', gap = 400, accept = null, ...options }) {
   const out = { emails: [], phones: [], urls: [], form: '', dead: false, deep: 1 };
-  const get = (u) => read(u, { agent, signal, ...options });
+  // Un site très lent ne retient pas les autres : passé ce délai, on garde ce qui a été lu.
+  const until = Date.now() + BUDGET;
+  const get = (u, more) => read(u, { agent, signal, ...options, ...more, limit: Math.max(1, Math.min(options.limit ?? 9000, until - Date.now())) });
   const robots = await get(new URL('/robots.txt', address).href).then((r) => (r.status === 200 && /plain/i.test(r.type) ? r.text.slice(0, 100_000) : ''), (e) => {
     if (['ENOTFOUND', 'EPRIVATE'].includes(e.code)) throw e;
     return '';
@@ -240,6 +244,7 @@ export async function visit(address, { agent, signal, country = '', gap = 400, a
   });
   /** Page suivante du même site, après une courte pause. Rend ses liens, null si elle n'existe pas, rien en cas de panne. */
   const next = async (url, legal) => {
+    if (Date.now() > until) return undefined;
     await sleep(gap, signal);
     seen.add(url);
     const r = await get(url).catch(() => null);
@@ -277,7 +282,7 @@ export async function visit(address, { agent, signal, country = '', gap = 400, a
   }
   if ((!proved || !out.emails.length) && pages.legal && !seen.has(pages.legal) && allowed(pages.legal)) await next(pages.legal, true);
   if (!proved) return null;
-  if (!out.emails.length) await search(out, { home, pages, seen, allowed, next, take, get: (u) => read(u, { agent, signal, ...options, types: DATA }), robots, gap, signal });
+  if (!out.emails.length) await search(out, { home, pages, seen, allowed, next, take, get: (u) => get(u, { types: DATA }), late: () => Date.now() > until, robots, gap, signal });
   return out;
 }
 
@@ -287,8 +292,8 @@ const DATA = /html|text\/|json|xml|javascript|vcard/i;
 const PAGES = 14; // au plus, par site
 
 /** Aucun e-mail sur les pages habituelles : cherche partout où la technologie du site peut l'avoir rangé. */
-async function search(out, { home, pages, seen, allowed, next, take, get, robots, gap, signal }) {
-  const done = () => out.emails.length || seen.size >= PAGES;
+async function search(out, { home, pages, seen, allowed, next, take, get, late, robots, gap, signal }) {
+  const done = () => out.emails.length || late() || seen.size >= PAGES;
   const url = (p) => new URL(p, home.url).href;
   const raw = async (u) => {
     if (done() || seen.has(u) || !allowed(u)) return '';
@@ -360,12 +365,14 @@ export function proves(c, text, phones, country) {
   return !!c.postcode && street.length > 3 && !` ${flat(c.city)} `.includes(` ${street} `) && page.includes(` ${flat(c.postcode)} `) && page.includes(` ${street} `);
 }
 
-const exists = (host) => dns.promises.resolve4(host).then((ips) => ips.some(isPublic), () => false);
+const exists = (host) => Promise.race([dns.promises.resolve4(host).then((ips) => ips.some(isPublic), () => false), sleep(3000).then(() => false)]);
 
 /** Cherche le site d'une entreprise qui n'en a pas de connu. Rend les contacts et « site », ou null. */
 export async function discover(c, { country = '', known = exists, origin = (h) => [`https://${h}/`, `http://${h}/`], ...options }) {
+  const until = Date.now() + SEARCH;
   for (const host of guesses(c, country)) {
     options.signal?.throwIfAborted();
+    if (Date.now() > until) return null;
     if (!(await known(host))) continue;
     for (const url of origin(host)) {
       try {

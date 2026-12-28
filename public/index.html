@@ -32,7 +32,7 @@
     <header>
       <img src="icon.svg" alt="" width="32" height="32">
       <h1>Knockador</h1>
-      <button id="logout" class="link" type="button">Se déconnecter</button>
+      <button id="open-settings" class="link" type="button">Réglages</button>
     </header>
 
     <form id="search">
@@ -66,7 +66,10 @@
       <h2>Mes recherches</h2>
       <ul id="history"></ul>
     </section>
-    <footer><select class="lang" aria-label="Langue"><option value="fr">Français</option><option value="en">English</option></select><p id="version"></p></footer>
+    <footer>
+      <div class="row"><select class="lang" aria-label="Langue"><option value="fr">Français</option><option value="en">English</option></select><button id="logout" class="link" type="button">Se déconnecter</button></div>
+      <p id="version"></p>
+    </footer>
   </aside>
 
   <div class="stage">
@@ -113,5 +116,41 @@
 </div>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script type="module" src="app.js"></script>
+<dialog id="settings" aria-labelledby="settings-title">
+  <header><h2 id="settings-title">Réglages</h2><button id="close-settings" class="link" type="button">Fermer</button></header>
+  <form id="options">
+    <fieldset>
+      <legend>Bases consultées</legend>
+      <label><input type="checkbox" name="registre"> <span>Registre français des entreprises<small>Toutes les sociétés de France, avec SIRET et salariés.</small></span></label>
+      <label><input type="checkbox" name="osm"> <span>OpenStreetMap<small>Commerces et services, dans le monde entier.</small></span></label>
+      <label><input type="checkbox" name="overture"> <span>Overture Maps<small>Commerces et services, avec le plus de contacts.</small></span></label>
+      <label><input type="checkbox" name="annuaires"> <span>Annuaires officiels français<small>E-mails d’artisans, professionnels de santé, diagnostiqueurs, producteurs bio et écoles.</small></span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Recherche des contacts</legend>
+      <label><input type="checkbox" name="sites"> <span>Lire les sites des entreprises<small>Trouve la plupart des e-mails, mais prend le plus de temps.</small></span></label>
+      <label><input type="checkbox" name="trouver"> <span>Chercher le site des entreprises qui n’en ont pas<small>Gardé seulement si le téléphone, le SIREN ou l’adresse correspond.</small></span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Au démarrage</legend>
+      <label class="line">Rayon proposé <select name="rayon"></select></label>
+    </fieldset>
+    <p class="hint">Les changements s’appliquent aux prochaines recherches et actualisations.</p>
+  </form>
+  <section>
+    <h3>Sites déjà lus</h3>
+    <p class="row"><span id="sites-read"></span><button id="forget" type="button">Tout relire</button></p>
+    <p class="hint">Un site n’est pas relu avant 30 jours. Après ce bouton, actualisez une recherche pour relire ses sites.</p>
+  </section>
+  <form id="password">
+    <h3>Mot de passe</h3>
+    <input type="text" name="username" value="knockador" autocomplete="username" hidden>
+    <label>Mot de passe actuel <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>Nouveau mot de passe <input name="next" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
+    <p class="hint">Les autres appareils seront déconnectés.</p>
+    <button type="submit">Changer le mot de passe</button>
+  </form>
+  <p id="settings-note" class="note" role="status" hidden></p>
+</dialog>
 </body>
 </html>

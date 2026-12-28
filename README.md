@@ -48,6 +48,7 @@ uses open data, needs no API key and runs in a single Docker container on your o
 - **Trade filters.** 19 sectors, from construction to health, plus free text search.
 - **Import.** Complete a list with contacts you already have, from a CSV or JSON file. Lines are matched by company number,
   social page, phone number, name and place, and new websites are read for emails.
+- **Settings.** Choose which data sources are used, whether company websites are read, and the default radius.
 - **CSV export.** Opens directly in Excel, LibreOffice or Google Sheets, and can be imported into a CRM.
 - **No API key, no `.env` file.** No Google Maps account, no Redis, no Postgres. SQLite only.
 - **Automatic updates.** New GitHub releases are installed within minutes, with rollback if a version does not start.
@@ -103,6 +104,10 @@ If Traefik already runs on a Docker network named `web` with a certificate resol
 ```
 APP_HOST=knockador.example.com
 ```
+
+### Change the password
+
+Open **Settings**. Changing the password signs out your other devices.
 
 ### Forgotten password
 
@@ -221,7 +226,8 @@ and every installation picks it up.
 | Source | Used for | License |
 | --- | --- | --- |
 | [Overture Maps Places](https://docs.overturemaps.org/attribution/) | Businesses and contacts worldwide | See Overture's attribution page |
-| [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass and Photon | Businesses, contacts, place search, map | ODbL |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass, Photon and Nominatim | Businesses, contacts, place search, map | ODbL |
+| [Géoplateforme, IGN](https://geoservices.ign.fr/documentation/services/services-geoplateforme/geocodage) | Postcodes and place search in France | Licence Ouverte |
 | [Recherche d'entreprises](https://recherche-entreprises.api.gouv.fr/) | Official French company register | Licence Ouverte |
 | [RGE companies, ADEME](https://data.ademe.fr/datasets/liste-des-entreprises-rge-2) | Certified renovation contractors in France | Licence Ouverte |
 | [Agence Bio](https://opendata.agencebio.org/) | Organic businesses in France | French open data |

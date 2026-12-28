@@ -59,7 +59,7 @@ async function api(path, { method = 'GET', body } = {}) {
   }
   const data = await res.json().catch(() => ({}));
   if (res.ok) return data;
-  if (res.status === 401 && !$('app').hidden) location.reload();
+  if (res.status === 401 && !$('app').hidden && path !== 'motdepasse') location.reload();
   throw Object.assign(new Error(data.error || t('Erreur {n}', { n: res.status })), { status: res.status });
 }
 
@@ -187,7 +187,7 @@ function openForm() {
   $('place').oninput = () => {
     place = null;
     clearTimeout(typing);
-    typing = setTimeout(() => suggest($('place').value).catch((e) => ($('search-error').textContent = e.message)), 280);
+    typing = setTimeout(() => suggest($('place').value).catch((e) => ($('search-error').textContent = e.status === 502 ? t('Les suggestions ne répondent pas. Écrivez le lieu en entier, puis lancez la recherche.') : e.message)), 280);
   };
   $('place').onkeydown = (e) => {
     if (e.key === 'Escape') return show([]);
@@ -248,7 +248,7 @@ const chosen = () => [...$('sections').querySelectorAll('input:checked')].map((i
 
 async function suggest(text, display = true) {
   const n = ++asked;
-  const list = text.trim().length < 2 ? [] : await api(`lieux?q=${encodeURIComponent(text.trim())}`);
+  const list = text.trim().length < 2 ? [] : await api(`lieux?q=${encodeURIComponent(text.trim())}${display ? '' : '&valider=1'}`);
   if (display && n === asked && document.activeElement === $('place')) show(list);
   return list;
 }
@@ -297,6 +297,8 @@ function state(s) {
   return plural(s.total);
 }
 
+let loaded = { found: 0, at: 0 }; // ce que contient la liste affichée
+
 async function refresh() {
   clearTimeout(poll);
   try {
@@ -308,7 +310,9 @@ async function refresh() {
       const first = listing(current);
       current = now;
       // Deux arrivées : la liste, puis les contacts. La seconde ne déplace pas le lecteur.
-      if (changed && !listing(now)) await loadList(!first);
+      // Entre les deux, la liste se complète à mesure que les sites sont lus, sans gêner une sélection de texte.
+      const more = now.status === 'contacts' && now.found > loaded.found && Date.now() - loaded.at > 8000 && getSelection().isCollapsed;
+      if ((changed && !listing(now)) || more) await loadList(!first || more);
       else drawHead();
     }
   } finally {
@@ -362,17 +366,20 @@ async function openSearch(id) {
 
 async function loadList(keepView = false) {
   const id = current.id;
+  const found = current.status === 'contacts' ? current.found : 0;
   const list = await api(`recherches/${id}/entreprises`);
   if (current?.id !== id) return;
+  loaded = { found, at: Date.now() };
   all = list;
   const counts = {};
   for (const c of all) counts[c.section] = (counts[c.section] ?? 0) + 1;
   const keep = $('f-section').value;
-  $('f-section').replaceChildren(
-    el('option', { value: '', textContent: t('Toutes les activités') }),
-    ...Object.keys(SECTIONS).filter((k) => counts[k]).map((k) => el('option', { value: k, textContent: `${t(SECTIONS[k])} (${nf.format(counts[k])})` })),
-  );
-  $('f-section').value = counts[keep] ? keep : '';
+  const choices = [['', t('Toutes les activités')], ...Object.keys(SECTIONS).filter((k) => counts[k]).map((k) => [k, `${t(SECTIONS[k])} (${nf.format(counts[k])})`])];
+  // Un menu inchangé n'est pas refait : il se fermerait sous le doigt.
+  if (choices.some(([, text], i) => $('f-section').options[i]?.textContent !== text) || $('f-section').options.length !== choices.length) {
+    $('f-section').replaceChildren(...choices.map(([value, textContent]) => el('option', { value, textContent })));
+    $('f-section').value = counts[keep] ? keep : '';
+  }
   apply(keepView);
 }
 
@@ -468,9 +475,77 @@ function select(key, move) {
   document.getElementById(`r-${key}`)?.classList.add('on');
 }
 
+// ---- Réglages ----
+
+function openSettings() {
+  const box = $('settings');
+  const form = $('options');
+  let hide;
+  const say = (text, bad = false) => {
+    $('settings-note').textContent = text;
+    $('settings-note').hidden = !text;
+    $('settings-note').classList.toggle('error', bad);
+    clearTimeout(hide);
+    if (text && !bad) hide = setTimeout(() => say(''), 2500); // le bandeau couvre le bas de la fenêtre
+  };
+  const show = ({ options, sites }) => {
+    for (const i of form.elements) if (i.type === 'checkbox') i.checked = options[i.name];
+    form.rayon.value = RADII.includes(options.rayon) ? options.rayon : 1000;
+    $('sites-read').textContent = t(sites > 1 ? '{n} sites en mémoire' : '{n} site en mémoire', { n: sites });
+    $('forget').disabled = !sites;
+  };
+  /** Envoie, affiche le nouvel état, et dit ce qui s'est passé. */
+  const send = async (path, body, done) => {
+    try {
+      const r = await api(path, { method: 'POST', body });
+      if (r.options) show(r);
+      say(done);
+      return true;
+    } catch (e) {
+      say(e.message, true);
+      return false;
+    }
+  };
+  form.rayon.append(...RADII.map((r) => el('option', { value: r, textContent: km(r) })));
+  form.onsubmit = (e) => e.preventDefault();
+  form.onchange = (e) => {
+    const i = e.target;
+    if (i.name === 'rayon') setRadius(Number(i.value));
+    return send('reglages', { [i.name]: i.type === 'checkbox' ? i.checked : Number(i.value) }, t('Enregistré.'));
+  };
+  $('forget').onclick = () => send('sites/oublier', {}, t('Les sites seront relus à la prochaine actualisation.'));
+  $('password').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (await send('motdepasse', { current: f.current.value, password: f.next.value }, t('Mot de passe changé.'))) f.reset();
+  };
+  $('open-settings').onclick = async () => {
+    say('');
+    try {
+      show(await api('reglages'));
+      box.showModal();
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+  $('close-settings').onclick = () => box.close();
+  // Accolades obligatoires : un « false » rendu ici annulerait le clic sur les cases et les boutons.
+  box.onclick = (e) => {
+    if (e.target === box) box.close();
+  };
+}
+
+const setRadius = (m) => {
+  const i = RADII.indexOf(m);
+  if (i < 0) return;
+  $('radius').value = i;
+  $('radius').oninput();
+};
+
 async function openApp() {
   openMap();
   openForm();
+  api('reglages').then((s) => !current && !place && setRadius(s.options.rayon)).catch(() => {});
   let timer;
   $('f-q').oninput = () => {
     clearTimeout(timer);
@@ -502,6 +577,7 @@ async function openApp() {
     $('import').disabled = false;
     await refresh();
   };
+  openSettings();
   $('logout').onclick = async () => {
     await api('deconnexion', { method: 'POST' });
     location.reload();

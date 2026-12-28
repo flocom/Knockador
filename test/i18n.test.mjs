@@ -75,3 +75,8 @@ test('lien Google Maps : enseigne sûre, adresse, sinon lieu de la recherche', (
   assert.equal(query({ ...c, aka: 'Chez Zoé', unsure: true }), 'SARL A & B, 1 rue #2, 35400 Saint-Malo');
   assert.equal(query({ ...NONE, name: 'Bar' }, 'Genève'), 'Bar, Genève');
 });
+
+test('écran : aucun clic n’est annulé par un gestionnaire qui rend « false »', () => {
+  const source = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.deepEqual(source.match(/\.on(?:click|submit|keydown) = \([^)]*\) => [^{\n]*(?:&&|===|!)[^\n]*/g), null);
+});
