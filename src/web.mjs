@@ -239,6 +239,21 @@ export function shown(html) {
   };
 }
 
+const DATE = /\d{4}-\d\d-\d\d/;
+
+/** Coordonnées d'un texte copié par l'utilisateur sur une page qu'il regarde. Le texte n'est pas gardé. */
+export function pasted(text, country = '') {
+  const s = String(text ?? '').slice(0, 200_000).replace(/[<>]/g, ' ').replace(/&/g, '&amp;');
+  return limited(() => {
+    const lines = s.split(/[\r\n\t]+/).map((l) => l.trim()).filter((l) => l && l.length < 200);
+    const x = shown(s);
+    // Un numéro étranger se reconnaît à son indicatif, ou au fait d'être seul sur sa ligne.
+    const calls = [...x.phones, ...[...s.matchAll(/(?<![\d+])\+\d[\d\s().-]{7,20}\d/g)].map((m) => m[0]), ...lines.filter((l) => l.length < 30 && /^[\d\s().+-]{8,}$/.test(l) && !DATE.test(l))];
+    const urls = lines.filter((l) => /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,24}(\/\S*)?$/i.test(l)).map((l) => link(l.replace(/&amp;/g, '&'))).filter((u) => u && (platform(u) ? SOCIAL.has(platform(u)) && !NOT_PROFILE.test(u) : TLD.test(new URL(u).hostname) && real(new URL(u).hostname)));
+    return { emails: x.emails.slice(0, 12), phones: [...new Set(calls.map((p) => phone(p, country)).filter(Boolean))].slice(0, 12), urls: [...new Set(urls)].slice(0, 6) };
+  });
+}
+
 /** Coordonnées visibles dans une page. */
 export function extract(html, address, { legal = false, names = [], town = '', close = false } = {}) {
   const base = new URL(address);

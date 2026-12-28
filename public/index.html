@@ -98,6 +98,8 @@
           <option value="any">Joignables</option>
           <option value="phone">Avec téléphone</option>
           <option value="email">Avec e-mail</option>
+          <option value="noemail">Sans e-mail</option>
+          <option value="facebook">Sans e-mail, avec page Facebook</option>
         </select>
         <label><input id="f-nosite" type="checkbox"> Sans site web</label>
         <label><input id="f-staff" type="checkbox"> Avec salariés</label>
@@ -116,6 +118,25 @@
 </div>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script type="module" src="app.js"></script>
+<dialog id="one" aria-labelledby="one-title">
+  <header><div><h2 id="one-title"></h2><p id="one-place"></p></div><button id="close-one" class="link" type="button">Fermer</button></header>
+  <ul id="one-contacts" class="contacts"></ul>
+  <section>
+    <h3>Lecture par Knockador</h3>
+    <p id="one-read" class="outcome" role="status"></p>
+    <button id="read-again" type="button">Relire</button>
+  </section>
+  <section>
+    <h3>Page que vous ouvrez vous-même</h3>
+    <p class="hint">Knockador ne lit pas Facebook ni Google Maps à votre place : ils l’interdisent. Ouvrez la page, sélectionnez tout, copiez, puis revenez coller ici.</p>
+    <p id="one-links" class="pages"></p>
+    <button id="paste" type="button">Coller le texte copié</button>
+    <textarea id="pasted" rows="3" placeholder="Ou collez ici le texte de la page, ou juste une adresse e-mail" aria-label="Texte copié"></textarea>
+    <form id="one-found" hidden></form>
+    <p id="one-note" class="outcome" role="status"></p>
+  </section>
+  <footer><button id="next-one" type="button">Suivante sans e-mail</button></footer>
+</dialog>
 <dialog id="settings" aria-labelledby="settings-title">
   <header><h2 id="settings-title">Réglages</h2><button id="close-settings" class="link" type="button">Fermer</button></header>
   <form id="options">

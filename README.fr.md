@@ -21,6 +21,16 @@ Le bouton **Importer** complète une recherche avec un fichier CSV ou JSON : fou
 clients. Les lignes sont rapprochées par SIRET, page sociale, téléphone, nom et lieu. Les entreprises manquantes de la zone
 sont ajoutées, et leur site est lu pour y chercher un e-mail. À vous de vérifier que vous avez le droit d'utiliser ces données.
 
+## Chercher l'e-mail d'une seule entreprise
+
+Chaque fiche a un bouton **Chercher l'e-mail**. Knockador relit aussitôt son site, ou le cherche, puis les archives du web, et
+affiche ce qu'il trouve. Il ne lit pas Facebook, qui l'interdit : ouvrez la page vous-même, copiez son texte et collez-le dans la
+fiche. Knockador en sort l'e-mail, le téléphone et le site, et vous choisissez ce que vous ajoutez. Le texte collé n'est pas
+gardé. Vos ajouts restent après une actualisation et peuvent se retirer.
+
+Les filtres **Sans e-mail** et **Sans e-mail, avec page Facebook** montrent les fiches à compléter, et le bouton **Suivante sans
+e-mail** les enchaîne.
+
 ## Réglages
 
 Le lien **Réglages**, en haut à gauche, permet de choisir les bases consultées, la lecture des sites et le rayon proposé, de faire
@@ -44,7 +54,7 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
 7. Les voisines : deux boutiques du même commerçant ou les avocats d'un même cabinet répondent souvent au même téléphone. Si une
    seule a un e-mail, l'autre le reçoit aussi, avec la mention « E-mail partagé avec », pour ne pas écrire deux fois à la même personne.
 
-Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours et ne lit pas les sites des grandes enseignes,
+Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours, sauf demande, et ne lit pas les sites des grandes enseignes,
 dont les contacts ne sont pas ceux du commerce local.
 
 ## Installation

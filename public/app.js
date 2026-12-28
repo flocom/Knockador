@@ -452,9 +452,180 @@ function row(c) {
       c.via && el('small', { textContent: t('E-mail partagé avec « {name} »', { name: c.via.name }) }),
       c.website && el('a', { ...out, href: c.website, title: c.website, textContent: c.website.replace(/^https?:\/\/(www\.)?|\/$/g, '') }),
       c.oldSite && el('small', { className: 'flag', title: c.oldSite, textContent: t('Son site n’existe plus') }),
-      el('span', { className: 'links' }, ...links.map((l) => el('a', { ...out, href: l.url, textContent: l.name })))),
+      el('span', { className: 'links' }, ...links.map((l) => el('a', { ...out, href: l.url, textContent: l.name }))),
+      !c.optout && el('button', { className: 'dig', type: 'button', textContent: t(c.emails.length ? 'Compléter' : 'Chercher l’e-mail'), onclick: (e) => (stop(e), openOne(c.key)) })),
     el('td', { textContent: t(c.headcount) }),
     el('td', { className: 'num', textContent: km(c.distance) }));
+}
+
+// ---- Une seule entreprise : lecture d'un clic, texte collé ----
+
+let one = ''; // entreprise ouverte
+let order = []; // liste au moment de l'ouverture, pour passer à la suivante
+
+const card = (key) => all.find((c) => c.key === key);
+const post = (path, body) => api(`recherches/${current.id}/${path}`, { method: 'POST', body });
+
+/** Remplace une fiche dans la liste affichée, sans déplacer le lecteur. */
+function put(c) {
+  const i = all.findIndex((x) => x.key === c.key);
+  if (i >= 0) all[i] = c;
+  apply(true);
+}
+
+const label = (v) => (/^\+\d+$/.test(v) ? showPhone(v, LANG) : v.replace(/^https?:\/\/(www\.)?|\/$/g, ''));
+
+function drawOne() {
+  const c = card(one);
+  if (!c) return $('one').close();
+  const out = { target: '_blank', rel: 'noopener noreferrer' };
+  $('one-title').textContent = c.name;
+  $('one-place').textContent = [c.address, [c.postcode, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const line = (value, href, note) => el('li', {}, el('a', { href, ...(/^http/.test(href) && out), textContent: label(value) }), note && el('small', { textContent: note }),
+    c.mine?.includes(value) && el('button', { className: 'link', type: 'button', textContent: t('Retirer'), onclick: () => withdraw(value) }));
+  const via = (m) => c.via?.emails.includes(m) && t('E-mail partagé avec « {name} »', { name: c.via.name });
+  const lines = [...c.emails.map((m) => line(m, `mailto:${m}`, via(m))), ...c.phones.map((p) => line(p, `tel:${p}`)), ...(c.website ? [line(c.website, c.website)] : [])];
+  $('one-contacts').replaceChildren(...(lines.length ? lines : [el('li', { textContent: t('Aucun contact pour l’instant.') })]));
+  const pages = [...c.links].sort((a, b) => (b.name === 'Facebook') - (a.name === 'Facebook'));
+  if (c.website) pages.push({ name: t('Son site'), url: c.website });
+  pages.push({ name: t('Voir sur Google Maps'), url: mapsLink(c, current.label) });
+  $('one-links').replaceChildren(...pages.map((l) => el('a', { ...out, className: 'button', href: l.url, textContent: l.name })));
+  $('next-one').disabled = !following();
+}
+
+function following() {
+  const i = order.indexOf(one);
+  return order.slice(i + 1).find((k) => {
+    const c = card(k);
+    return c && !c.emails.length && !c.optout;
+  });
+}
+
+function openOne(key, keep = false) {
+  if (!keep) order = shown.map((c) => c.key);
+  one = key;
+  select(key, true);
+  $('pasted').value = '';
+  $('one-note').textContent = '';
+  $('one-found').hidden = true;
+  drawOne();
+  if (!$('one').open) $('one').showModal();
+  $('one').scrollTop = 0;
+  readOne();
+}
+
+/** Knockador relit ce qui est public et montre ce qu'il trouve. */
+async function readOne() {
+  const key = one;
+  const say = (text, state = '') => {
+    if (key !== one) return;
+    $('one-read').textContent = text;
+    $('one-read').className = `outcome ${state}`;
+  };
+  $('read-again').disabled = true;
+  say(t('Lecture en cours, jusqu’à une minute…'), 'wait');
+  try {
+    const search = current.id;
+    const r = await post('lire', { key });
+    if (current?.id !== search) return;
+    put(r.company);
+    const why = notes(LANG, r.notes);
+    if (r.found.length) say(`${t('Trouvé : {list}.', { list: r.found.map(label).join(', ') })} ${why}`, 'good');
+    else say(`${t('Rien de nouveau.')} ${why}`);
+    if (key === one) drawOne();
+  } catch (e) {
+    say(e.message, 'bad');
+  }
+  if (key === one) $('read-again').disabled = false;
+}
+
+/** Montre les contacts d'un texte copié ; rien n'est ajouté sans accord. */
+async function readText(text) {
+  const key = one;
+  const say = (s, state = '') => {
+    $('one-note').textContent = s;
+    $('one-note').className = `outcome ${state}`;
+  };
+  $('one-found').hidden = true;
+  if (!text.trim()) return say('');
+  try {
+    const r = await post('texte', { text: text.slice(0, 200_000) });
+    const c = card(key);
+    if (key !== one || !c) return;
+    const has = new Set([...(c.via ? [] : c.emails), ...c.phones, c.website, ...c.links.map((l) => l.url)]);
+    const kinds = [['emails', r.emails], ['phones', r.phones], ['urls', r.urls]].map(([k, l]) => [k, l.filter((v) => !has.has(v))]);
+    const total = kinds.flatMap(([, l]) => l).length;
+    if (!total) return say(t(r.emails.length + r.phones.length + r.urls.length ? 'Tout ce que contient ce texte est déjà sur la fiche.' : 'Aucun e-mail, téléphone ou site dans ce texte.'));
+    say('');
+    $('one-found').replaceChildren(
+      el('p', { textContent: t('Trouvé dans ce texte :') }),
+      ...kinds.flatMap(([kind, l]) => l.map((v) => el('label', {}, el('input', { type: 'checkbox', name: kind, value: v, checked: l.length === 1 || kind === 'emails' && l.length < 3 }), label(v)))),
+      el('button', { className: 'primary', type: 'submit', textContent: t('Ajouter à la fiche') }),
+    );
+    $('one-found').hidden = false;
+  } catch (e) {
+    say(e.message, 'bad');
+  }
+}
+
+async function withdraw(value) {
+  try {
+    put(await post('retirer', { key: one, value }));
+    drawOne();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+function openCard() {
+  $('close-one').onclick = () => $('one').close();
+  $('one').onclick = (e) => {
+    if (e.target === $('one')) $('one').close();
+  };
+  $('one').onclose = () => (one = '');
+  $('read-again').onclick = () => readOne();
+  $('next-one').onclick = () => {
+    const key = following();
+    if (key) openOne(key, true);
+  };
+  // Le presse-papiers ne se lit qu'en HTTPS ; sinon, le champ suffit.
+  $('paste').hidden = !navigator.clipboard?.readText;
+  $('paste').onclick = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      $('pasted').value = text;
+      await readText(text);
+    } catch {
+      $('pasted').focus();
+    }
+  };
+  let wait;
+  $('pasted').oninput = () => {
+    clearTimeout(wait);
+    wait = setTimeout(() => readText($('pasted').value), 300);
+  };
+  $('one-found').onsubmit = async (e) => {
+    e.preventDefault();
+    const key = one;
+    const picked = (name) => [...$('one-found').querySelectorAll(`input[name=${name}]:checked`)].map((i) => i.value);
+    const body = { key, emails: picked('emails'), phones: picked('phones'), urls: picked('urls') };
+    if (!body.emails.length && !body.phones.length && !body.urls.length) return;
+    try {
+      const had = card(key)?.website;
+      const c = await post('completer', body);
+      put(c);
+      if (key !== one) return;
+      $('one-found').hidden = true;
+      $('pasted').value = '';
+      $('one-note').textContent = t('Ajouté à la fiche.');
+      $('one-note').className = 'outcome good';
+      drawOne();
+      if (c.website && c.website !== had && !c.emails.length) await readOne(); // un site qu'on ne connaissait pas
+    } catch (err) {
+      $('one-note').textContent = err.message;
+      $('one-note').className = 'outcome bad';
+    }
+  };
 }
 
 function select(key, move) {
@@ -579,6 +750,7 @@ async function openApp() {
     await refresh();
   };
   openSettings();
+  openCard();
   $('logout').onclick = async () => {
     await api('deconnexion', { method: 'POST' });
     location.reload();

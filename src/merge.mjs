@@ -74,6 +74,7 @@ export function join(base, others, keep = () => true) {
     taken.add(c);
     add(c, { phones: o.phones, emails: o.emails, urls: [o.website, ...o.links.map((l) => l.url)], form: o.form });
     c.sources = [...new Set([...c.sources, ...o.sources])];
+    if (o.mine) c.mine = [...new Set([...(c.mine ?? []), ...o.mine])];
     if (!c.names.some((n) => sameName(words(n), words(o.name)))) Object.assign(c, { aka: o.name }, unsure && { unsure });
     if (!c.activity) Object.assign(c, { section: c.section || o.section, activity: o.activity });
     for (const k of ['address', 'postcode', 'city']) c[k] ||= o[k];
@@ -277,6 +278,7 @@ function unite(a, b) {
   if (b.optout && same) a.optout = true;
   if (!b.optout || a.optout) add(a, { phones: b.phones, emails: b.emails, urls: [b.website, ...b.links.map((l) => l.url)], form: b.form });
   a.sources = [...new Set([...a.sources, ...b.sources])];
+  if (b.mine) a.mine = [...new Set([...(a.mine ?? []), ...b.mine])];
   if (!a.activity || (WALLS.test(a.naf ?? '') && b.activity && !b.siret)) Object.assign(a, { section: b.section || a.section, activity: b.activity || a.activity });
   for (const k of ['address', 'postcode', 'city']) a[k] ||= b[k];
   if (a.names && b.names) a.names = [...new Set([...a.names, ...b.names])];

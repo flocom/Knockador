@@ -49,6 +49,10 @@ uses open data, needs no API key and runs in a single Docker container on your o
 - **Trade filters.** 19 sectors, from construction to health, plus free text search.
 - **Import.** Complete a list with contacts you already have, from a CSV or JSON file. Lines are matched by company number,
   social page, phone number, name and place, and new websites are read for emails.
+- **One business at a time.** A button on each entry reads its website, or looks for one, and the web archives right away, then
+  shows what it found. Below, paste the text of a page you opened yourself, such as its Facebook page: Knockador picks out the
+  email, phone number and website, and you choose what to add. Two filters list the businesses without an email, and those
+  that have a Facebook page to open.
 - **Settings.** Choose which data sources are used, whether company websites are read, and the default radius.
 - **CSV export.** Opens directly in Excel, LibreOffice or Google Sheets, and can be imported into a CRM.
 - **No API key, no `.env` file.** No Google Maps account, no Redis, no Postgres. SQLite only.
@@ -154,7 +158,7 @@ and sole traders who publish no contact details.
 
 - In France, companies that object to commercial use of their data are hidden from the list and the export by default.
 - Knockador follows `robots.txt`, identifies itself, reads at most about fifteen pages per site, and does not read a site again for
-  30 days.
+  30 days unless you ask for it.
 - Some entries are sole traders, so their details are personal data. If you contact people in the European Union, GDPR
   and local rules on cold calling and email apply to you.
 
@@ -190,6 +194,12 @@ contact@company.com.
 
 Sometimes. Open databases and official French directories publish emails for businesses without a website, and Knockador uses
 them. Many small companies publish no email anywhere, and those stay without one.
+
+### Does Knockador read Facebook pages?
+
+No. Facebook does not allow automated collection. You open the page in your own browser, copy its text and paste it into the
+entry; Knockador extracts the contacts. The text itself is not stored. What you add is kept when you refresh the search, and
+you can remove it.
 
 ### Can I export the leads to Excel or a CRM?
 

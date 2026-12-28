@@ -24,7 +24,14 @@ function profile(url) {
   return id ? `${name}|${id}` : path && path !== '/profile.php' ? `${name}|${path.replace(/^\/(pages|p|people)\/.*?-?(\d{8,})$/, '/$2')}` : '';
 }
 
+/** Retient ce qui vient d'un ajout à la main : lui seul peut être retiré. */
+export function mark(c, values) {
+  const there = new Set([...c.phones, ...c.emails, c.website, ...c.links.map((l) => l.url)]);
+  c.mine = [...new Set([...(c.mine ?? []), ...values])].filter((v) => v && there.has(v));
+}
+
 export function merge(base, rows, { lat, lon, radius, country }) {
+  const keys = new Map(base.map((c) => [c.key, c]));
   const maps = { siret: new Map(), profile: new Map(), phone: new Map(), postcode: new Map() };
   const put = (map, k, c) => k && (map.has(k) ? map.get(k).push(c) : map.set(k, [c]));
   const names = new Map();
@@ -46,21 +53,25 @@ export function merge(base, rows, { lat, lon, radius, country }) {
     const far = distance(lat, lon, ...at);
     const w = words(r.name);
     const alike = (c) => names.get(c).some((n) => sameName(n, w));
-    const same = maps.siret.get(r.siret)?.[0] ?? urls.map((u) => maps.profile.get(profile(u))?.[0]).find(Boolean);
+    const origin = r.source ?? 'import';
+    const values = [...phones, ...r.emails, ...urls];
+    const same = keys.get(r.key) ?? maps.siret.get(r.siret)?.[0] ?? urls.map((u) => maps.profile.get(profile(u))?.[0]).find(Boolean);
     const postcode = r.postcode || r.address.match(/\b\d{5}\b/)?.[0] || '';
     // Sans position : le même téléphone, ou le même nom dans la même commune, à condition d'être seul.
     const near = Number.isFinite(far) ? null : [phones.flatMap((p) => maps.phone.get(p) ?? []), (maps.postcode.get(postcode) ?? []).filter(alike)].map((l) => [...new Set(l)]).map((l) => (l.length > 1 ? l.filter(alike) : l)).find((l) => l.length === 1)?.[0];
     const c = same ?? near;
     if (c) {
       add(c, { phones, emails: r.emails, urls }, country);
-      c.sources = [...new Set([...c.sources, 'import'])];
+      c.sources = [...new Set([...c.sources, origin])];
+      if (origin === 'main') mark(c, values);
       completed++;
     } else if (Number.isFinite(far) && far <= radius + 100 && r.name) {
       const o = {
-        key: `imp-${createHash('sha1').update(`${r.name}|${r.lat}|${r.lon}`).digest('hex').slice(0, 14)}`, sources: ['import'], siret: /^\d{14}$/.test(r.siret) ? r.siret : '', siren: '', name: r.name, legal: '', names: [r.name], naf: '',
+        key: `imp-${createHash('sha1').update(`${r.name}|${r.lat}|${r.lon}`).digest('hex').slice(0, 14)}`, sources: [origin], siret: /^\d{14}$/.test(r.siret) ? r.siret : '', siren: '', name: r.name, legal: '', names: [r.name], naf: '',
         section: '', activity: r.activity, address: r.address, postcode, city: r.city, lat: at[0], lon: at[1], distance: Math.round(far), headcount: '', created: '', ...NONE,
       };
       add(o, { phones, emails: r.emails, urls }, country);
+      if (origin === 'main') mark(o, values);
       others.push(o);
     } else ignored++;
   }

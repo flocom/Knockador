@@ -5,7 +5,7 @@ export const SECTIONS = {
   N: 'Services aux entreprises', O: 'Administration', P: 'Enseignement', Q: 'Santé et social', R: 'Loisirs et culture', S: 'Services aux particuliers', T: 'Ménages employeurs', U: 'Organisations internationales',
 };
 
-export const SOURCES = { registre: 'Registre', osm: 'OpenStreetMap', overture: 'Overture Maps', foursquare: 'Foursquare', import: 'Fichier importé' };
+export const SOURCES = { registre: 'Registre', osm: 'OpenStreetMap', overture: 'Overture Maps', foursquare: 'Foursquare', import: 'Fichier importé', main: 'Ajout à la main' };
 
 /** +33299569641 -> 02 99 56 96 41 en français ; les autres gardent leur indicatif. */
 export function showPhone(p, lang = 'fr') {
@@ -17,11 +17,11 @@ export function showPhone(p, lang = 'fr') {
 }
 
 export const reachable = (c) => !!(c.phones.length || c.emails.length || c.links.length || c.form);
-const CONTACT = { any: reachable, phone: (c) => c.phones.length, email: (c) => c.emails.length };
+const CONTACT = { any: reachable, phone: (c) => c.phones.length, email: (c) => c.emails.length, noemail: (c) => !c.emails.length, facebook: (c) => !c.emails.length && c.links.some((l) => l.name === 'Facebook') };
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** f : { q, section, contact (any, phone, email), nosite, staff, optout } */
+/** f : { q, section, contact (any, phone, email, noemail, facebook), nosite, staff, optout } */
 export function filter(list, f) {
   const terms = fold(f.q).split(/\s+/).filter(Boolean);
   return list.filter((c) => {

@@ -11,8 +11,10 @@ import { activityIn } from './activity.mjs';
 import { clean } from './importer.mjs';
 import { fail } from './auth.mjs';
 import { toCsv } from './csv.mjs';
+import { pasted } from './web.mjs';
 
 const zip = promisify(gzip);
+const READS = 6; // lectures d'un clic en même temps
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const HEADERS = {
@@ -68,6 +70,20 @@ export function createServer({ auth, searches, places, version, log = console })
       if (searches.busy(c.search.id)) throw fail(409, 'Attendez la fin de la recherche en cours.');
       return searches.import(c.search.id, rows);
     },
+    // Une seule entreprise : lecture demandée d'un clic, texte collé, ajout et retrait à la main.
+    'POST recherches/:id/lire': async (c) => {
+      if (searches.reading >= READS) throw fail(429, 'Trop de lectures en même temps. Réessayez dans un instant.');
+      const r = there(await searches.read(settled(c), key(c)));
+      return { ...r, company: view(c)(r.company) };
+    },
+    'POST recherches/:id/texte': (c) => pasted(typeof c.body.text === 'string' ? c.body.text : '', c.search.country),
+    'POST recherches/:id/completer': (c) => {
+      const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 12).map((x) => x.trim().slice(0, 300)) : []);
+      const r = there(searches.complete(settled(c), key(c), { emails: list(c.body.emails), phones: list(c.body.phones), urls: list(c.body.urls) }));
+      if (!r) throw fail(400, 'Aucun contact valable à ajouter.');
+      return view(c)(r);
+    },
+    'POST recherches/:id/retirer': (c) => view(c)(there(searches.withdraw(settled(c), key(c), String(c.body.value ?? '')))),
     'GET recherches/:id/entreprises': (c) => companies(c),
     'GET recherches/:id/export.csv': (c) => {
       const g = (k) => c.query.get(k) ?? '';
@@ -78,7 +94,18 @@ export function createServer({ auth, searches, places, version, log = console })
       return Buffer.from(toCsv(list, c.lang));
     },
   };
-  const companies = (c) => searches.companies(c.search.id).map((x) => ({ ...x, activity: activityIn(c.lang, x) }));
+  const view = (c) => ({ names, ...x }) => ({ ...x, activity: activityIn(c.lang, x) });
+  const companies = (c) => searches.companies(c.search.id).map(view(c));
+  const key = (c) => String(c.body.key ?? '');
+  const there = (r) => {
+    if (r === undefined) throw fail(404, 'Cette entreprise n’est plus dans la liste.');
+    return r;
+  };
+  /** Une liste en train d'être refaite effacerait l'ajout. */
+  const settled = (c) => {
+    if (['attente', 'encours'].includes(c.search.status)) throw fail(409, 'Attendez la fin de la recherche en cours.');
+    return c.search.id;
+  };
   const open = new Set(['GET etat', 'POST installation', 'POST connexion']);
 
   function enter(c, token) {
@@ -98,7 +125,7 @@ export function createServer({ auth, searches, places, version, log = console })
       c.search = /^\d{1,15}$/.test(id) && searches.get(Number(id));
       if (!c.search) throw fail(404, 'Cette recherche n’existe plus.');
     }
-    if (req.method === 'POST') c.body = await json(req, name.endsWith('/importer') ? 12_000_000 : 20_000);
+    if (req.method === 'POST') c.body = await json(req, name.endsWith('/importer') ? 12_000_000 : name.endsWith('/texte') ? 1_000_000 : 20_000);
     const out = await routes[name](c);
     if (Buffer.isBuffer(out)) return send(req, res, 200, out);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
