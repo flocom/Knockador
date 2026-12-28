@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { NONE } from '../src/contact.mjs';
+import { ROLE } from '../src/web.mjs';
 import { openDb } from '../src/db.mjs';
 import { delivers } from '../src/mail.mjs';
 import { pairs } from '../src/merge.mjs';
@@ -186,4 +187,9 @@ test('Foursquare : lieux ouverts de la zone, index gardé', async (t) => {
   await f.search({ lat: 48.65, lon: -2.02, radius: 300 });
   assert.equal(reads.length - before, 1);
   assert.deepEqual(await f.search({ lat: 0, lon: 0, radius: 300 }), []);
+});
+
+test('adresses de services juridiques ou techniques : écartées', () => {
+  for (const e of ['dpd@ville.test', 'dpolune@lune.test', 'infolegale@lune.test', 'accessibilite.france@lune.test', 'tech@lune.test', 'migration@lune.test']) assert.ok(ROLE.test(e), e);
+  for (const e of ['contact@lune.test', 'techno.pain@lune.test', 'lea.dupontel@lune.test', 'boutique@lune.test']) assert.ok(!ROLE.test(e), e);
 });
