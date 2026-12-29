@@ -53,6 +53,12 @@
         <input id="radius" type="range" min="0" max="17" value="6">
       </div>
 
+      <div class="field">
+        <label for="goal">Entreprises avec e-mail voulues</label>
+        <input id="goal" type="number" min="1" max="5000" step="1" inputmode="numeric" placeholder="Facultatif, par exemple 500" aria-describedby="goal-hint">
+        <p class="hint" id="goal-hint">Le rayon s’élargit tout seul jusqu’à les trouver, 20 km au plus.</p>
+      </div>
+
       <details class="field">
         <summary>Activités <span id="sections-text">toutes</span></summary>
         <div id="sections" class="sections"></div>
@@ -82,6 +88,7 @@
           <p id="reach"></p>
         </div>
         <div class="actions">
+          <button id="stop-goal" type="button" hidden>Ne plus élargir</button>
           <button id="again" type="button">Actualiser</button>
           <button id="import" type="button" title="Compléter la liste avec un fichier CSV ou JSON de contacts">Importer</button>
           <input id="file" type="file" accept=".csv,.json,.jsonl,.txt,.tsv" hidden>

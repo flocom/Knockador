@@ -50,6 +50,10 @@ uses open data, needs no API key and runs in a single Docker container on your o
 - **Trade filters.** 19 sectors, from construction to health, plus free text search.
 - **Import.** Complete a list with contacts you already have, from a CSV or JSON file. Lines are matched by company number,
   social page, phone number, name and place, and new websites are read for emails.
+- **Email target.** Say how many businesses with an email you want: Knockador widens the radius by itself, up to 20 km, until it
+  has them. You can stop it at any time and use the list meanwhile.
+- **No dead addresses.** An email is removed when its domain no longer exists or refuses all mail. Only the DNS is asked, no mail
+  server is contacted, and no address is ever guessed.
 - **One business at a time.** A button on each entry reads its website, or looks for one, and the web archives right away, then
   shows what it found. Below, paste the text of a page you opened yourself, such as its Facebook page: Knockador picks out the
   email, phone number and website, and you choose what to add. Ready-made web searches (by name, by phone number, for its

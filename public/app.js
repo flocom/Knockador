@@ -233,7 +233,7 @@ function openForm() {
         choose(best);
       }
       if (!place) throw new Error(t('Indiquez un lieu ou cliquez sur la carte.'));
-      const s = await api('recherches', { method: 'POST', body: { ...place, radius: radius(), sections: chosen() } });
+      const s = await api('recherches', { method: 'POST', body: { ...place, radius: radius(), sections: chosen(), goal: Number($('goal').value) || 0 } });
       await refresh();
       await openSearch(s.id);
       if (matchMedia('(max-width: 860px)').matches) $('results').scrollIntoView({ behavior: 'smooth' });
@@ -306,13 +306,19 @@ async function refresh() {
     drawHistory();
     const now = current && searches.find((s) => s.id === current.id);
     if (now) {
-      const changed = current.status !== now.status;
+      const changed = current.status !== now.status || current.radius !== now.radius;
       const first = listing(current);
+      const old = current.radius;
       current = now;
+      // Le rayon s'est élargi : la carte suit, sauf si une autre recherche se prépare dans le formulaire.
+      if (old !== now.radius && radius() === old && place?.lat === now.lat && place.lon === now.lon) {
+        setRadius(now.radius);
+        draw(now.lat, now.lon, now.radius, true);
+      }
       // Deux arrivées : la liste, puis les contacts. La seconde ne déplace pas le lecteur.
       // Entre les deux, la liste se complète à mesure que les sites sont lus, sans gêner une sélection de texte.
       const more = now.status === 'contacts' && now.found > loaded.found && Date.now() - loaded.at > 8000 && getSelection().isCollapsed;
-      if ((changed && !listing(now)) || more) await loadList(!first || more);
+      if ((changed && !listing(now)) || more) await loadList(!first || more || all.length > 0); // une liste déjà affichée ne saute pas
       else drawHead();
     }
   } finally {
@@ -417,11 +423,12 @@ function drawHead() {
   const visiting = current.status === 'contacts';
   $('progress').hidden = !visiting && !(wait && current.ratio);
   $('progress').firstElementChild.style.width = `${Math.round(current.ratio * 100)}%`;
-  $('note').textContent = wait ? '' : !visiting ? notes(LANG, current.message) : current.sites
+  $('note').textContent = wait ? (current.goal ? notes(LANG, current.message) : '') : !visiting ? notes(LANG, current.message) : current.sites
     ? t('Lecture des sites pour trouver d’autres contacts : {n} sur {all}. Vous pouvez déjà utiliser la liste.', { n: current.found, all: current.sites })
     : t('Lecture des sites pour trouver d’autres contacts. Vous pouvez déjà utiliser la liste.');
   $('note').hidden = !$('note').textContent;
   $('again').disabled = $('import').disabled = busy(current);
+  $('stop-goal').hidden = !current.goal || !busy(current);
   const q = new URLSearchParams([...Object.entries(filters()).filter(([, v]) => v), ['lang', LANG]]);
   $('export').href = `api/recherches/${current.id}/export.csv?${q}`;
   $('export').hidden = !shown.length;
@@ -735,6 +742,10 @@ async function openApp() {
   };
   $('again').onclick = async () => {
     await api(`recherches/${current.id}/relancer`, { method: 'POST' }).catch((e) => alert(e.message));
+    await refresh();
+  };
+  $('stop-goal').onclick = async () => {
+    await api(`recherches/${current.id}/objectif`, { method: 'POST', body: { goal: 0 } }).catch((e) => alert(e.message));
     await refresh();
   };
   $('import').onclick = () => $('file').click();

@@ -14,6 +14,7 @@ import { toCsv } from './csv.mjs';
 import { pasted } from './web.mjs';
 
 const zip = promisify(gzip);
+const GOAL = 5000; // entreprises avec e-mail, au plus
 const READS = 6; // lectures d'un clic en même temps
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -52,6 +53,7 @@ export function createServer({ auth, searches, places, version, log = console })
       const radius = Math.round(number(b.radius, 50, 50_000));
       const sections = Array.isArray(b.sections) ? [...new Set(b.sections)] : [];
       if (sections.some((s) => !Object.hasOwn(SECTIONS, s))) throw fail(400, 'Activité inconnue.');
+      const goal = Math.round(number(b.goal ?? 0, 0, GOAL));
       let label = String(b.label ?? '').trim().slice(0, 200);
       let country = String(b.country ?? '').toUpperCase();
       if (!/^[A-Z]{2}$/.test(country) || !label) {
@@ -59,10 +61,11 @@ export function createServer({ auth, searches, places, version, log = console })
         label ||= p?.label ?? `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
         country = p?.country ?? '';
       }
-      return searches.create({ label, lat, lon, country, radius, sections });
+      return searches.create({ label, lat, lon, country, radius, sections, goal });
     },
     'GET recherches/:id': (c) => c.search,
     'DELETE recherches/:id': (c) => (searches.remove(c.search.id), { ok: true }),
+    'POST recherches/:id/objectif': (c) => searches.aim(c.search.id, Math.round(number(c.body.goal, 0, GOAL))),
     'POST recherches/:id/relancer': (c) => searches.again(c.search.id),
     'POST recherches/:id/importer': (c) => {
       const rows = Array.isArray(c.body.rows) ? clean(c.body.rows) : [];

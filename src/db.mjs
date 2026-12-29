@@ -40,6 +40,9 @@ CREATE TABLE imports (
   data      TEXT NOT NULL
 );
 CREATE INDEX imports_search ON imports(search_id);`,
+  `
+-- Nombre d'entreprises avec e-mail voulu : le rayon s'élargit jusqu'à l'atteindre. 0 : pas d'objectif.
+ALTER TABLE searches ADD COLUMN goal INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export function openDb(file) {

@@ -33,6 +33,12 @@ const EN = {
   'Aucune entreprise ne correspond à ces filtres.': 'No business matches these filters.', 'Aucune entreprise trouvée. Agrandissez le rayon ou choisissez d’autres activités.': 'No business found. Increase the radius or choose other sectors.',
   'Page de contact': 'Contact page', 'Voir sur Google Maps': 'View on Google Maps', 'À vérifier : « {name} » à la même adresse': 'To check: “{name}” at the same address', 'Aussi connue comme « {name} »': 'Also known as “{name}”',
   'E-mail partagé avec': 'Email shared with', 'E-mail partagé avec « {name} »': 'Email shared with “{name}”',
+  // Objectif d'e-mails
+  'Entreprises avec e-mail voulues': 'Businesses with an email you want', 'Facultatif, par exemple 500': 'Optional, for example 500', 'Le rayon s’élargit tout seul jusqu’à les trouver, 20 km au plus.': 'The radius widens by itself until it finds them, up to 20 km.', 'Ne plus élargir': 'Stop widening',
+  'Objectif : {n} entreprises avec e-mail sur {goal}. Le rayon passe à {km} km.': 'Target: {n} businesses with an email out of {goal}. The radius becomes {km} km.', 'Objectif atteint : {n} entreprises avec e-mail.': 'Target reached: {n} businesses with an email.',
+  'Élargissement arrêté : {n} entreprises avec e-mail.': 'Widening stopped: {n} businesses with an email.', 'La recherche plus large a échoué : {e}.': 'The wider search failed: {e}.', 'Plus loin, la zone est trop dense pour être lue en entier.': 'Further out, the area is too dense to be read in full.', 'La recherche plus large a trouvé moins d’e-mails ({n} au lieu de {had}) : une base n’a sans doute pas répondu. Actualisez plus tard.': 'The wider search found fewer emails ({n} instead of {had}): a source probably did not respond. Refresh later.', 'annuaires': 'directories',
+  'La recherche plus large n’a pas abouti, sans réponse de : {sources}.': 'The wider search did not succeed, no response from: {sources}.',
+  'Objectif non atteint : {n} entreprises avec e-mail sur {goal}. Le rayon n’a pas été élargi davantage.': 'Target not reached: {n} businesses with an email out of {goal}. The radius was not widened further.',
   // Une seule entreprise
   'Sans e-mail': 'Without email', 'Sans e-mail, avec formulaire de contact': 'Without email, with a contact form', 'Sans e-mail, avec page Facebook': 'Without email, with a Facebook page', 'Chercher l’e-mail': 'Find the email', 'Compléter': 'Add contacts',
   'Lecture par Knockador': 'Read by Knockador', 'Relire': 'Read again', 'Page que vous ouvrez vous-même': 'A page you open yourself',

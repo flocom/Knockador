@@ -26,6 +26,9 @@ const SITE_LIFE = 30 * 24 * 3600_000;
 const SHARED = 5; // au-delà, le site est celui d'une enseigne nationale : ses contacts ne sont pas ceux du lieu
 const READING = 55_000; // ms pour une lecture demandée d'un clic : au-delà, un proxy couperait la réponse
 const SPOT = 60; // mètres, pour une fiche d'une édition passée
+const STEPS = [100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10_000, 15_000, 20_000]; // rayons d'un objectif, en mètres
+const CHECKS = 16; // domaines vérifiés en même temps
+const CHECK_TIME = 30_000;
 const SURE = 0.5; // confiance minimale d'Overture pour un lieu qu'aucune autre source ne connaît
 
 // La même entreprise est cherchée une fois, quel que soit le chemin qui y mène ; avec un nouvel indice, elle l'est encore.
@@ -49,16 +52,23 @@ function around(c, placed) {
   return best && distance(c.lat, c.lon, best.lat, best.lon) < 500 ? { postcode: c.postcode || best.postcode, city: c.city || best.city } : {};
 }
 
+/** Rayon suivant pour approcher un objectif, 0 s'il n'y en a plus. Le nombre d'entreprises suit la surface ; jamais plus du double d'un coup, pour ne pas chercher bien trop large. */
+export function wider(radius, have, goal) {
+  const want = radius * Math.min(2, Math.max(1.2, Math.sqrt(goal / Math.max(1, have))));
+  return STEPS.findLast((r) => r > radius && r <= want) ?? STEPS.find((r) => r > radius) ?? 0;
+}
+
 export class Searches {
   #queue = [];
   #visits = []; // { id, notes }
   #running = null; // { id, stop, count, ratio }
   #visiting = null;
+  #wide = new Map(); // élargissements en cours : recherche -> rayon demandé
   #reads = new Map(); // lectures demandées d'un clic
   #halt = new AbortController();
 
-  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, regions = null, domains = null, portals = null, foursquare = null, archive = null, banco = null, agent, log = console, web = { visit, gone, discover } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, regions, domains, portals, foursquare, archive, banco, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, regions = null, domains = null, portals = null, foursquare = null, archive = null, banco = null, undeliverable = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, regions, domains, portals, foursquare, archive, banco, undeliverable, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
     db.prepare("DELETE FROM sites WHERE host LIKE '#archive|%' AND at<?").run(Date.now() - SITE_LIFE);
@@ -91,9 +101,9 @@ export class Searches {
     return this.#reads.size;
   }
 
-  create({ label, lat, lon, country, radius, sections }) {
-    const { lastInsertRowid } = this.db.prepare("INSERT INTO searches(label,lat,lon,country,radius,sections,status,created_at) VALUES(?,?,?,?,?,?,'attente',?)")
-      .run(label, lat, lon, country.toUpperCase(), radius, sections.join(''), Date.now());
+  create({ label, lat, lon, country, radius, sections, goal = 0 }) {
+    const { lastInsertRowid } = this.db.prepare("INSERT INTO searches(label,lat,lon,country,radius,sections,goal,status,created_at) VALUES(?,?,?,?,?,?,?,'attente',?)")
+      .run(label, lat, lon, country.toUpperCase(), radius, sections.join(''), goal, Date.now());
     this.#push(Number(lastInsertRowid));
     return this.get(Number(lastInsertRowid));
   }
@@ -104,6 +114,30 @@ export class Searches {
     this.db.prepare("UPDATE searches SET status='attente', message='' WHERE id=?").run(id);
     this.#push(id);
     return this.get(id);
+  }
+
+  /** Change l'objectif d'e-mails ; 0 arrête l'élargissement et garde la liste du dernier rayon terminé. */
+  aim(id, goal) {
+    this.db.prepare('UPDATE searches SET goal=? WHERE id=?').run(goal, id);
+    if (!goal && this.#wide.has(id)) {
+      if (this.#running?.id === id) this.#running.stop.abort(new Error('élargissement arrêté'));
+      this.#queue = this.#queue.filter((x) => x !== id);
+      this.#settle(id, []);
+    }
+    return this.get(id);
+  }
+
+  /** L'élargissement s'arrête là : la liste et le rayon d'avant restent. */
+  #settle(id, notes) {
+    this.#wide.delete(id);
+    const { goal } = this.get(id);
+    const have = this.#reached(id);
+    notes.push(goal ? ['Objectif non atteint : {n} entreprises avec e-mail sur {goal}. Le rayon n’a pas été élargi davantage.', { n: have, goal }] : ['Élargissement arrêté : {n} entreprises avec e-mail.', { n: have }]);
+    this.db.prepare("UPDATE searches SET status='fini', message=? WHERE id=?").run(JSON.stringify(notes), id);
+  }
+
+  #reached(id) {
+    return this.companies(id).filter((c) => c.emails.length && !c.optout).length;
   }
 
   busy(id) {
@@ -122,7 +156,7 @@ export class Searches {
       this.#save(id, list);
       this.db.prepare("UPDATE searches SET status='contacts', message=?, total=? WHERE id=?").run(JSON.stringify(notes), list.length, id);
     });
-    this.#visit(id, notes);
+    this.#visit(id, notes, null); // un import ne relance pas la recherche plus loin
     return { completed, added, ignored };
   }
 
@@ -166,9 +200,16 @@ export class Searches {
     Object.assign(c, { emails: c.emails.filter(not), phones: c.phones.filter(not), links: c.links.filter((l) => l.url !== value), website: c.website === value ? '' : c.website, mine: c.mine.filter(not) });
     if (!c.mine.length) c.sources = c.sources.filter((s) => s !== 'main');
     tx(this.db, () => {
-      for (const { id: n, data } of this.db.prepare("SELECT id, data FROM imports WHERE search_id=? AND data LIKE '[{\"source\":\"main\"%'").all(id)) {
-        const [r] = JSON.parse(data);
-        if (r.key !== key && r.name !== c.name) continue;
+      const rows = this.db.prepare("SELECT id, data FROM imports WHERE search_id=? AND data LIKE '[{\"source\":\"main\"%'").all(id).map(({ id: n, data }) => ({ n, r: JSON.parse(data)[0] }))
+        .filter(({ r }) => [...r.phones, ...r.emails, ...r.links, r.website].some((v) => v === value || email(v) === value || link(v) === value));
+      const is = (r, x) => r.key === x.key || r.name === x.name;
+      let own = rows.filter(({ r }) => is(r, c));
+      // Un élargissement peut avoir réuni la fiche à une autre : son nom et sa clé changent, pas l'endroit. L'ajout fait à une voisine reste.
+      if (!own.length) {
+        const far = ({ r }) => distance(c.lat, c.lon, Number(r.lat), Number(r.lon));
+        own = rows.filter((x) => far(x) <= 150 && !this.#list(id).some((o) => o.key !== key && is(x.r, o))).sort((a, b) => far(a) - far(b)).slice(0, 1);
+      }
+      for (const { n, r } of own) {
         for (const k of ['phones', 'emails', 'links']) r[k] = r[k].filter(not);
         if (r.website === value) r.website = '';
         if (r.website || r.phones.length + r.emails.length + r.links.length) this.db.prepare('UPDATE imports SET data=? WHERE id=?').run(JSON.stringify([r]), n);
@@ -211,6 +252,7 @@ export class Searches {
       if (!limit.aborted) throw e;
       notes.push(['La lecture prend trop de temps : elle s’est arrêtée avant la fin.']);
     }
+    for (const e of this.undeliverable ? c.emails : []) if (!live.emails.includes(e) && (await this.undeliverable(e))) c.emails = c.emails.filter((x) => x !== e);
     if (!this.get(id)) return undefined;
     const now = this.#list(id).find((x) => x.key === key);
     if (!now) return undefined;
@@ -299,6 +341,7 @@ export class Searches {
   remove(id) {
     this.#queue = this.#queue.filter((x) => x !== id);
     this.#visits = this.#visits.filter((v) => v.id !== id);
+    this.#wide.delete(id);
     for (const run of [this.#running, this.#visiting]) if (run?.id === id) run.stop.abort(new Error('supprimée'));
     this.db.prepare('DELETE FROM searches WHERE id=?').run(id);
   }
@@ -341,7 +384,7 @@ export class Searches {
   #view(r) {
     const live = [this.#running, this.#visiting].find((x) => x?.id === r.id);
     return {
-      id: r.id, label: r.label, lat: r.lat, lon: r.lon, country: r.country, radius: r.radius, sections: [...r.sections], status: r.status,
+      id: r.id, label: r.label, lat: r.lat, lon: r.lon, country: r.country, radius: r.radius, sections: [...r.sections], goal: r.goal, status: r.status,
       message: r.message.startsWith('[') ? JSON.parse(r.message) : r.message, total: r.total, createdAt: r.created_at, finishedAt: r.finished_at, found: live?.count ?? 0, ratio: live?.ratio ?? 0, sites: live?.total ?? 0,
     };
   }
@@ -351,8 +394,9 @@ export class Searches {
     if (!this.#running) this.#next();
   }
 
-  #visit(id, notes) {
-    this.#visits.push({ id, notes });
+  /** « full » : la zone est déjà trop grande, ou une base manque ; l'élargir n'apporterait rien. null : pas d'objectif à suivre. */
+  #visit(id, notes, full, had = 0) {
+    this.#visits.push({ id, notes, full, had });
     if (!this.#visiting) this.#nextVisit();
   }
 
@@ -366,16 +410,30 @@ export class Searches {
     const id = this.#queue.shift();
     if (id === undefined) return;
     const run = (this.#running = { id, stop: new AbortController(), count: 0, ratio: 0 });
+    const wide = this.#wide.get(id);
     try {
       this.db.prepare("UPDATE searches SET status='encours' WHERE id=?").run(id);
-      const { list, notes } = await this.#collect(this.get(id), run);
+      const s = this.get(id);
+      const radius = wide ?? s.radius;
+      const { list, notes, full, down } = await this.#collect({ ...s, radius }, run);
+      run.stop.signal.throwIfAborted();
+      // Un tour plus large ne remplace la liste que s'il est complet. Les deux ne se mélangent pas : une fiche absorbée par une autre,
+      // ou qui refuse la prospection, reviendrait.
+      if (wide && down.length) return this.#settle(id, [['La recherche plus large n’a pas abouti, sans réponse de : {sources}.', { sources: down }]]);
+      if (wide && full) return this.#settle(id, [['Plus loin, la zone est trop dense pour être lue en entier.']]);
+      const had = wide ? this.#reached(id) : 0;
       tx(this.db, () => {
         this.#save(id, list);
-        this.db.prepare("UPDATE searches SET status='contacts', message=?, total=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), list.length, Date.now(), id);
+        this.db.prepare("UPDATE searches SET status='contacts', radius=?, message=?, total=?, finished_at=? WHERE id=?").run(radius, JSON.stringify(notes), list.length, Date.now(), id);
       });
-      this.#visit(id, notes);
+      this.#wide.delete(id);
+      this.#visit(id, notes, full, had);
     } catch (e) {
-      this.#failed(id, run, e);
+      if (!wide || run.stop.signal.aborted) this.#failed(id, run, e);
+      else {
+        this.log.error(`Recherche ${id}, à ${wide} m : ${e.message}`);
+        this.#settle(id, [['La recherche plus large a échoué : {e}.', { e: e.message }]]);
+      }
     } finally {
       this.#running = null;
       this.#next();
@@ -388,7 +446,7 @@ export class Searches {
     const size = (v) => this.get(v.id)?.total ?? 0;
     const job = this.#visits.reduce((a, b) => (size(b) < size(a) ? b : a));
     this.#visits.splice(this.#visits.indexOf(job), 1);
-    const { id, notes } = job;
+    const { id, notes, full, had } = job;
     const run = (this.#visiting = { id, stop: new AbortController(), count: 0, ratio: 0 });
     try {
       run.list = this.companies(id);
@@ -397,6 +455,7 @@ export class Searches {
       if (late) notes.push(['Des annuaires se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.']);
       if (unsought) notes.push(['Le site de {n} entreprises plus éloignées n’a pas été cherché : réduisez le rayon pour l’avoir.', { n: unsought }]);
       if (missed) notes.push(['{n} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.', { n: missed }]);
+      if (full !== null && this.#widen(id, notes, full || late || missed > 0, had)) return;
       this.db.prepare("UPDATE searches SET status='fini', message=?, finished_at=? WHERE id=?").run(JSON.stringify(notes), Date.now(), id);
     } catch (e) {
       this.#failed(id, run, e);
@@ -404,6 +463,25 @@ export class Searches {
       this.#visiting = null;
       this.#nextVisit();
     }
+  }
+
+  /** Objectif d'e-mails : relance la recherche plus loin s'il n'est pas atteint. « had » : ce qu'avait trouvé le tour précédent. Rend vrai si elle repart. */
+  #widen(id, notes, full, had) {
+    const { goal, radius } = this.get(id);
+    if (!goal) return false;
+    const have = this.#reached(id);
+    // Moins d'e-mails en cherchant plus large : une base n'a pas répondu. Aller plus loin ne ferait qu'empirer.
+    if (have < goal && have < had) notes.push(['La recherche plus large a trouvé moins d’e-mails ({n} au lieu de {had}) : une base n’a sans doute pas répondu. Actualisez plus tard.', { n: have, had }]);
+    const next = have < goal && have >= had && !full && wider(radius, have, goal);
+    if (!next) {
+      notes.push(have < goal ? ['Objectif non atteint : {n} entreprises avec e-mail sur {goal}. Le rayon n’a pas été élargi davantage.', { n: have, goal }] : ['Objectif atteint : {n} entreprises avec e-mail.', { n: have }]);
+      return false;
+    }
+    const note = ['Objectif : {n} entreprises avec e-mail sur {goal}. Le rayon passe à {km} km.', { n: have, goal, km: next / 1000 }];
+    this.db.prepare("UPDATE searches SET status='attente', message=? WHERE id=?").run(JSON.stringify([note]), id);
+    this.#wide.set(id, next);
+    this.#push(id);
+    return true;
   }
 
   async #collect(s, run) {
@@ -429,8 +507,10 @@ export class Searches {
     const asked = [registry, osm, overture].filter(Boolean);
     if (!asked.length) notes.push(['Aucune base n’est activée pour ce lieu : voyez les réglages.']);
     else if (asked.every((r) => r.error)) throw asked[0].error;
+    const quiet = [regions, ...labels].some((r) => r?.error);
     if (down.length) notes.push(['Sans réponse : {sources}. La liste est moins complète, actualisez plus tard.', { sources: down }]);
-    if ([registry, osm, overture].some((r) => r?.partial)) notes.push(['Zone trop dense : la liste est incomplète. Réduisez le rayon ou choisissez une activité.']);
+    const partial = [registry, osm, overture].some((r) => r?.partial);
+    if (partial) notes.push(['Zone trop dense : la liste est incomplète. Réduisez le rayon ou choisissez une activité.']);
 
     let list = registry?.companies ?? [];
     for (const l of labels) if (Array.isArray(l)) bySiret(list, l);
@@ -443,13 +523,14 @@ export class Searches {
     }
     for (const r of this.db.prepare('SELECT data FROM imports WHERE search_id=? ORDER BY id').all(s.id)) list = merge(list, JSON.parse(r.data), s).list;
     list.sort((a, b) => a.distance - b.distance);
+    const full = partial || !asked.length || down.length > 0 || list.length > MAX_LIST;
     if (list.length > MAX_LIST) {
       list.length = MAX_LIST;
       notes.push(['Seules les {n} plus proches sont gardées.', { n: MAX_LIST }]);
     }
     if (france) oppose(list);
     for (const c of list) delete c.sure;
-    return { list, notes };
+    return { list, notes, full, down: down.length || !quiet ? down : ['annuaires'] };
   }
 
   /** Visite les sites connus, puis cherche celui des entreprises qui n'en ont pas. Rend ce qui a été laissé de côté. */
@@ -472,6 +553,26 @@ export class Searches {
       this.#giveBack(c);
       write(c);
     }
+    // Ce que l'utilisateur a ajouté ou importé n'est jamais retiré.
+    const given = new Set(this.db.prepare('SELECT data FROM imports WHERE search_id=?').all(id).flatMap((r) => JSON.parse(r.data)).flatMap((r) => r.emails.map(email)));
+    /** Retire les adresses où plus rien n'arrive : l'entreprise peut alors en recevoir une bonne. */
+    const sweep = async () => {
+      if (!this.undeliverable) return;
+      const queue = list.filter((c) => c.emails.some((e) => !given.has(e)));
+      const until = Date.now() + CHECK_TIME;
+      await Promise.all(Array.from({ length: CHECKS }, async () => {
+        for (let c; Date.now() < until && (c = queue.shift()); ) {
+          const lost = new Set();
+          for (const e of c.emails) if (!given.has(e) && (await this.undeliverable(e))) lost.add(e);
+          signal.throwIfAborted();
+          for (const e of c.mine ?? []) lost.delete(e); // ajoutée à la main pendant la lecture
+          if (!lost.size) continue;
+          c.emails = c.emails.filter((e) => !lost.has(e));
+          write(c);
+        }
+      }));
+    };
+    await sweep();
     if (this.hotels && france && use.annuaires && (!sections.length || sections.includes('I'))) {
       const beds = list.filter((c) => !c.website && (c.section === 'I' || /^55/.test(c.naf)));
       for (const h of beds.length ? await calm(this.hotels.contacts({ postcodes, signal }), 'Hôtels classés', []) : []) {
@@ -658,6 +759,7 @@ export class Searches {
       }
     };
     await Promise.all(Array.from({ length: DIGS }, dig));
+    await sweep(); // celles lues sur les sites
     for (const [c, o] of lenders(list)) {
       const emails = o.emails.slice(0, 2);
       Object.assign(c, { emails, via: { name: o.name, emails } });

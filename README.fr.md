@@ -21,6 +21,14 @@ Le bouton **Importer** complète une recherche avec un fichier CSV ou JSON : fou
 clients. Les lignes sont rapprochées par SIRET, page sociale, téléphone, nom et lieu. Les entreprises manquantes de la zone
 sont ajoutées, et leur site est lu pour y chercher un e-mail. À vous de vérifier que vous avez le droit d'utiliser ces données.
 
+## Obtenir un nombre d'e-mails
+
+Indiquez combien d'entreprises avec e-mail vous voulez : Knockador élargit seul le rayon, jusqu'à 20 km, pour les trouver. Le
+bouton **Ne plus élargir** l'arrête. Il s'arrête aussi quand la zone devient trop dense ou qu'une base ne répond pas.
+
+Une adresse est retirée quand son domaine n'existe plus ou refuse tout courrier. Seul le DNS est interrogé : aucun serveur mail
+n'est contacté, et aucune adresse n'est devinée. Ce que vous ajoutez ou importez vous-même n'est jamais retiré.
+
 ## Chercher l'e-mail d'une seule entreprise
 
 Chaque fiche a un bouton **Chercher l'e-mail**. Knockador relit aussitôt son site, ou le cherche, puis les archives du web, et
