@@ -28,6 +28,11 @@ affiche ce qu'il trouve. Il ne lit pas Facebook, qui l'interdit : ouvrez la page
 fiche. Knockador en sort l'e-mail, le téléphone et le site, et vous choisissez ce que vous ajoutez. Le texte collé n'est pas
 gardé. Vos ajouts restent après une actualisation et peuvent se retirer.
 
+Quand l'adresse n'est ni sur son site ni sur sa page Facebook, un annuaire, la mairie ou une association de commerçants la
+publie parfois. La fiche propose des recherches Google toutes prêtes : par son nom, par son téléphone, ou pour trouver sa page
+Facebook. Elles s'ouvrent dans votre navigateur. Copiez toute la page de résultats et collez-la : l'adresse au nom du commerce
+passe en tête et se coche, les autres sont marquées « À vérifier ».
+
 Les filtres **Sans e-mail**, **Sans e-mail, avec formulaire de contact** et **Sans e-mail, avec page Facebook** montrent les fiches à compléter, et le bouton **Suivante sans
 e-mail** les enchaîne.
 

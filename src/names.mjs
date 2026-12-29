@@ -85,3 +85,15 @@ export function kin(names, mail, town = '') {
   }
   return false;
 }
+
+/** Cette adresse porte-t-elle le nom du commerce, ou celui de son site ? */
+export function bears(c, mail) {
+  const [user, host] = mail.split('@');
+  const site = /^https?:\/\/(?:www\.)?([^/:?#]+)/.exec(c.website ?? '')?.[1];
+  if (site && (host === site || site.endsWith(`.${host}`))) return true;
+  const town = townOf(c).split(' ').filter(Boolean);
+  const words = new Set([...PLAIN, ...town, town.join('')]);
+  const text = [user, host.replace(/\.[a-z]+$/, '')].map((x) => flat(x).replace(/ /g, ''));
+  if ([...cores(c).keys()].some((n) => n.length >= 6 && !explained(n, words) && text.some((x) => x.includes(n)))) return true;
+  return kin([c.name, c.legal, !c.unsure && c.aka].filter(Boolean), mail, town.join(''));
+}

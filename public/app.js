@@ -1,4 +1,4 @@
-import { SECTIONS, filter, mapsLink, reachable, showPhone } from './filters.js';
+import { SECTIONS, filter, mapsLink, reachable, seekLinks, showPhone } from './filters.js';
 import { notes, pick, tr } from './i18n.js';
 import { readFile } from './importer.js';
 
@@ -490,6 +490,7 @@ function drawOne() {
   if (c.website) pages.push({ name: t('Son site'), url: c.website });
   pages.push({ name: t('Voir sur Google Maps'), url: mapsLink(c, current.label) });
   $('one-links').replaceChildren(...pages.map((l) => el('a', { ...out, className: 'button', href: l.url, textContent: l.name })));
+  $('one-seek').replaceChildren(...seekLinks(c, current.label).map((l) => el('a', { ...out, className: 'button', href: l.url, textContent: t(l.name) })));
   $('next-one').disabled = !following();
 }
 
@@ -549,7 +550,7 @@ async function readText(text) {
   $('one-found').hidden = true;
   if (!text.trim()) return say('');
   try {
-    const r = await post('texte', { text: text.slice(0, 200_000) });
+    const r = await post('texte', { key, text: text.slice(0, 200_000) });
     const c = card(key);
     if (key !== one || !c) return;
     const has = new Set([...(c.via ? [] : c.emails), ...c.phones, c.website, ...c.links.map((l) => l.url)]);
@@ -557,9 +558,13 @@ async function readText(text) {
     const total = kinds.flatMap(([, l]) => l).length;
     if (!total) return say(t(r.emails.length + r.phones.length + r.urls.length ? 'Tout ce que contient ce texte est déjà sur la fiche.' : 'Aucun e-mail, téléphone ou site dans ce texte.'));
     say('');
+    // Coché d'office : l'e-mail au nom du commerce ; le téléphone et le site s'ils sont seuls et si la page ne cite pas plusieurs e-mails.
+    const sure = new Set(r.sure);
+    const mixed = r.emails.length > 1;
     $('one-found').replaceChildren(
       el('p', { textContent: t('Trouvé dans ce texte :') }),
-      ...kinds.flatMap(([kind, l]) => l.map((v) => el('label', {}, el('input', { type: 'checkbox', name: kind, value: v, checked: l.length === 1 || kind === 'emails' && l.length < 3 }), label(v)))),
+      ...kinds.flatMap(([kind, l]) => l.map((v) => el('label', {}, el('input', { type: 'checkbox', name: kind, value: v, checked: kind === 'emails' ? sure.has(v) : l.length === 1 && !mixed }), label(v),
+        kind === 'emails' && el('small', { textContent: t(sure.has(v) ? 'À son nom' : 'À vérifier') })))),
       el('button', { className: 'primary', type: 'submit', textContent: t('Ajouter à la fiche') }),
     );
     $('one-found').hidden = false;

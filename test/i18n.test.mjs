@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { SECTIONS, SOURCES, mapsLink, showPhone } from '../public/filters.js';
+import { SECTIONS, SOURCES, mapsLink, seekLinks, showPhone } from '../public/filters.js';
 import { activity, known, notes, pick, tr } from '../public/i18n.js';
 import { HEADCOUNT, activityIn } from '../src/activity.mjs';
 import { NONE } from '../src/contact.mjs';
@@ -21,7 +21,7 @@ test('chaque texte montré a sa traduction', () => {
     ...strings(app, /\bt\('([^']+)'/g), ...strings(app, /[?:] '((?:[A-ZÀ-Ý{]|recherche)[^']*[ ’…][^']*)'/g),
     ...strings(html.slice(html.indexOf('<body>')), />\s*([^<>]*[A-Za-zÀ-ÿ][^<>]*?)\s*</g), ...strings(html, /(?:placeholder|title|aria-label)="([^"]+)"/g),
     ...strings(server, /fail\(\d+, '([^']+)'/g), ...strings(server, /#miss\(client, '([^']+)'/g), ...strings(search, /\['([^'\n]{12,})'/g), ...strings(search, /message='([^']{5,})'/g),
-    ...strings(read('src/csv.mjs'), /^ *\[?\['([^']+)'|, \['([^']+)', /gm), ...Object.values(SECTIONS), ...Object.values(SOURCES), ...Object.values(HEADCOUNT),
+    ...strings(read('src/csv.mjs'), /^ *\[?\['([^']+)'|, \['([^']+)', /gm), ...Object.values(SECTIONS), ...seekLinks({ ...NONE, name: 'A', phones: ['+33299000001'] }).map((l) => l.name), ...Object.values(SOURCES), ...Object.values(HEADCOUNT),
   ].filter((s) => s && !['Knockador', 'XXXX-XXXX-XXXX', '×'].includes(s));
   assert.ok(wanted.length > 130, `trop peu de textes trouvés : ${wanted.length}`);
   assert.deepEqual([...new Set(wanted.filter((s) => !known(s)))], []);

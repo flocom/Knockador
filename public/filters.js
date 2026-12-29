@@ -43,3 +43,17 @@ export function mapsLink(c, around = '') {
   const where = [c.address, town].filter(Boolean).join(', ') || around;
   return `https://www.google.com/maps/search/?${new URLSearchParams({ api: 1, query: [name, where].filter(Boolean).join(', ').slice(0, 300) })}`;
 }
+
+/** Recherches toutes prêtes, à ouvrir soi-même : l'adresse figure souvent chez un tiers (annuaire, mairie, association de commerçants). */
+export function seekLinks(c, around = '') {
+  if (c.optout) return [];
+  const name = ((!c.unsure && c.aka) || c.name).replace(/["\s]+/g, ' ').trim().slice(0, 100);
+  const town = (c.city || around).replace(/ cedex.*/i, '').slice(0, 100);
+  const google = (q) => `https://www.google.com/search?${new URLSearchParams({ q })}`;
+  const out = [{ name: 'Son nom et « e-mail »', url: google(`"${name}" ${town} e-mail contact`) }];
+  const [p] = c.phones;
+  const said = p && showPhone(p).replace(/^\+1 /, ''); // tel qu'il s'écrit dans le pays
+  if (p) out.push({ name: 'Son téléphone', url: google(`"${said}" OR "${said.replace(/ /g, '')}" e-mail`) });
+  if (!c.links.some((l) => l.name === 'Facebook')) out.push({ name: 'Sa page Facebook', url: google(`site:facebook.com "${name}" ${town}`) });
+  return out;
+}

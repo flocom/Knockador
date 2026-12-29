@@ -8,7 +8,7 @@ import { BlockList, isIP } from 'node:net';
 import vm from 'node:vm';
 import { brotliDecompressSync, constants, gunzipSync, inflateSync } from 'node:zlib';
 import { email, link, phone, platform } from './contact.mjs';
-import { FORMS, flat, kin, proper, townOf } from './names.mjs';
+import { FORMS, bears, flat, kin, proper, townOf } from './names.mjs';
 import { sleep } from './net.mjs';
 import { places, quoted, reveal, scripts, strip, tame, wordpress, wordpressPages } from './reveal.mjs';
 
@@ -248,8 +248,9 @@ export function shown(html) {
 const ADDRESS = /[a-z0-9][a-z0-9._%+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,24}/gi;
 const DATE = /\d{4}-\d\d-\d\d/;
 
-/** Coordonnées d'un texte copié par l'utilisateur sur une page qu'il regarde. Le texte n'est pas gardé. */
-export function pasted(text, country = '') {
+/** Coordonnées d'un texte copié par l'utilisateur sur une page qu'il regarde. Le texte n'est pas gardé.
+ * Une page de résultats cite aussi les voisins : « sure » dit quelles adresses portent le nom du commerce « c », et les met en tête. */
+export function pasted(text, country = '', c = null) {
   const s = String(text ?? '').slice(0, 200_000).replace(/[<>]/g, ' ').replace(/&/g, '&amp;');
   return limited(() => {
     const lines = s.split(/[\r\n\t]+/).map((l) => l.trim()).filter((l) => l && l.length < 200);
@@ -257,7 +258,9 @@ export function pasted(text, country = '') {
     // Un numéro étranger se reconnaît à son indicatif, ou au fait d'être seul sur sa ligne.
     const calls = [...x.phones, ...[...s.matchAll(/(?<![\d+])\+\d[\d\s().-]{7,20}\d/g)].map((m) => m[0]), ...lines.filter((l) => l.length < 30 && /^[\d\s().+-]{8,}$/.test(l) && !DATE.test(l))];
     const urls = lines.filter((l) => /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,24}(\/\S*)?$/i.test(l)).map((l) => link(l.replace(/&amp;/g, '&'))).filter((u) => u && (platform(u) ? SOCIAL.has(platform(u)) && !NOT_PROFILE.test(u) : TLD.test(new URL(u).hostname) && real(new URL(u).hostname)));
-    return { emails: x.emails.slice(0, 12), phones: [...new Set(calls.map((p) => phone(p, country)).filter(Boolean))].slice(0, 12), urls: [...new Set(urls)].slice(0, 6) };
+    const sure = c ? x.emails.filter((e) => bears(c, e)) : [];
+    const emails = [...new Set([...sure, ...x.emails])].slice(0, 12);
+    return { emails, ...(c && { sure: sure.slice(0, 12) }), phones: [...new Set(calls.map((p) => phone(p, country)).filter(Boolean))].slice(0, 12), urls: [...new Set(urls)].slice(0, 6) };
   });
 }
 

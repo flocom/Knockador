@@ -167,4 +167,5 @@ td .dig { min-height: 32px; margin-top: 5px; padding: 4px 10px; font-size: 13px;
 #pasted { display: block; width: 100%; margin: 8px 0 12px; padding: 8px 12px; border: 1px solid #b9c5bf; border-radius: 8px; font: inherit; color: inherit; resize: vertical; }
 #one-found { display: grid; gap: 8px; margin-bottom: 12px; }
 #one-found label { display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere; }
+#one-found small { margin-left: auto; color: var(--soft); white-space: nowrap; }
 #one > footer { position: sticky; bottom: -24px; margin: 20px -24px -24px; padding: 14px 24px; border-top: 1px solid var(--line); background: #fff; text-align: right; }

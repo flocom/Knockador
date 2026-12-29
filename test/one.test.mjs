@@ -1,10 +1,11 @@
 // Une seule entreprise : lecture d'un clic, texte collé, ajout et retrait à la main.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filter } from '../public/filters.js';
+import { filter, seekLinks } from '../public/filters.js';
 import { Auth } from '../src/auth.mjs';
 import { NONE } from '../src/contact.mjs';
 import { openDb } from '../src/db.mjs';
+import { bears } from '../src/names.mjs';
 import { Searches } from '../src/search.mjs';
 import { createServer } from '../src/server.mjs';
 import { pasted } from '../src/web.mjs';
@@ -135,4 +136,27 @@ test('filtres : sans e-mail, avec un formulaire ou une page Facebook à ouvrir',
   const list = [row('1', { name: 'A', emails: ['a@b.test'] }), row('2', { name: 'B' }), row('3', { name: 'C', links: [{ name: 'Facebook', url: 'https://facebook.com/c' }] }), row('4', { name: 'D', form: 'https://d.test/contact' })];
   const keys = (contact) => filter(list, { contact }).map((c) => c.key);
   assert.deepEqual([keys('noemail'), keys('facebook'), keys('form')], [['2', '3', '4'], ['3'], ['4']]);
+});
+
+test('recherches toutes prêtes : nom, téléphone, Facebook, et rien pour qui refuse la prospection', () => {
+  const asked = (c, around) => seekLinks({ ...NONE, city: '', ...c }, around).map((l) => {
+    const u = new URL(l.url);
+    assert.equal(u.origin + u.pathname, 'https://www.google.com/search');
+    return u.searchParams.get('q');
+  });
+  assert.deepEqual(asked({ name: 'Chez "Zoé" & fils', city: 'Vannes Cedex 9', phones: ['+33299000001'] }), ['"Chez Zoé & fils" Vannes e-mail contact', '"02 99 00 00 01" OR "0299000001" e-mail', 'site:facebook.com "Chez Zoé & fils" Vannes']);
+  assert.deepEqual(asked({ name: 'SARL ZF', aka: 'Chez Zoé', links: [{ name: 'Facebook', url: 'https://facebook.com/zoe' }] }, 'Genève'), ['"Chez Zoé" Genève e-mail contact']);
+  assert.equal(asked({ name: 'Bar', phones: ['+15145550142'] }, 'Montréal')[1], '"514 555 0142" OR "5145550142" e-mail');
+  assert.deepEqual(asked({ name: 'Bar', optout: true }), []);
+});
+
+test('page de résultats collée : l’adresse au nom du commerce passe devant celles des voisins', () => {
+  const c = row('a', { name: 'Atelier Bleu' });
+  const others = Array.from({ length: 14 }, (_, i) => `voisin${i}@annuaire-test.fr`);
+  const x = pasted([...others, 'atelierbleu35@courrier-test.fr'].join('\n'), 'FR', c);
+  assert.deepEqual([x.emails[0], x.emails.length, x.sure], ['atelierbleu35@courrier-test.fr', 12, ['atelierbleu35@courrier-test.fr']]);
+  assert.deepEqual(pasted('voisin@annuaire-test.fr', 'FR', c).sure, []);
+  assert.ok(bears({ ...c, website: 'https://www.zinc-test.fr/' }, 'bonjour@zinc-test.fr'), 'le domaine de son site');
+  assert.ok(bears(row('b', { name: 'Boulangerie Kerouan' }), 'boulangerie.kerouan@courrier-test.fr'));
+  for (const [name, mail] of [['Le Restaurant', 'restaurant@autre-test.fr'], ['Boulangerie de Saint-Malo', 'boulangerie@saint-malo-test.fr'], ['Atelier Bleu', 'atelier@courrier-test.fr']]) assert.ok(!bears(row('z', { name }), mail), `${name} / ${mail}`);
 });

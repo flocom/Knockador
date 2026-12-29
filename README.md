@@ -52,7 +52,9 @@ uses open data, needs no API key and runs in a single Docker container on your o
   social page, phone number, name and place, and new websites are read for emails.
 - **One business at a time.** A button on each entry reads its website, or looks for one, and the web archives right away, then
   shows what it found. Below, paste the text of a page you opened yourself, such as its Facebook page: Knockador picks out the
-  email, phone number and website, and you choose what to add. Filters list the businesses without an email, and those
+  email, phone number and website, and you choose what to add. Ready-made web searches (by name, by phone number, for its
+  Facebook page) open in your browser: paste the whole results page, and the address in the business's name comes first.
+  Filters list the businesses without an email, and those
   that have a contact form or a Facebook page to open.
 - **Settings.** Choose which data sources are used, whether company websites are read, and the default radius.
 - **CSV export.** Opens directly in Excel, LibreOffice or Google Sheets, and can be imported into a CRM.

@@ -76,7 +76,7 @@ export function createServer({ auth, searches, places, version, log = console })
       const r = there(await searches.read(settled(c), key(c)));
       return { ...r, company: view(c)(r.company) };
     },
-    'POST recherches/:id/texte': (c) => pasted(typeof c.body.text === 'string' ? c.body.text : '', c.search.country),
+    'POST recherches/:id/texte': (c) => pasted(typeof c.body.text === 'string' ? c.body.text : '', c.search.country, searches.companies(c.search.id).find((x) => x.key === key(c)) ?? null),
     'POST recherches/:id/completer': (c) => {
       const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 12).map((x) => x.trim().slice(0, 300)) : []);
       const r = there(searches.complete(settled(c), key(c), { emails: list(c.body.emails), phones: list(c.body.phones), urls: list(c.body.urls) }));
