@@ -34,6 +34,7 @@ const { Overture } = await import('./sources/overture.mjs');
 const { Access, Bio, Hotels, Rge, Schools, Services } = await import('./sources/labels.mjs');
 const { Foursquare } = await import('./sources/foursquare.mjs');
 const { Regions } = await import('./sources/regions.mjs');
+const { Banco } = await import('./sources/banco.mjs');
 const { Archive } = await import('./sources/archive.mjs');
 const { Directories } = await import('./sources/directories.mjs');
 const { Domains } = await import('./sources/domains.mjs');
@@ -49,6 +50,7 @@ const searches = new Searches({
   domains: new Domains({ agent, cache: path.join(data, 'cache') }),
   overture: new Overture({ agent, cache: path.join(data, 'cache') }), labels: [new Rge({ agent }), new Bio({ agent }), new Schools({ agent })],
   archive: new Archive({ agent, cache: path.join(data, 'cache') }),
+  banco: new Banco({ agent }),
   foursquare: new Foursquare({ agent, cache: path.join(data, 'cache') }),
   directories: new Directories({ agent, cache: path.join(data, 'cache') }),
 });

@@ -48,10 +48,12 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
    et ne le garde que si le téléphone, le SIREN ou l'adresse correspond. La liste est utilisable pendant ce temps.
 4. En France, les sites des mairies et des offices de tourisme voisins, qui ont souvent une page par commerce, et les données
    touristiques publiées par les Pays de la Loire, le Pas-de-Calais, l'Île-de-France, le Centre-Val de Loire et Issy-les-Moulineaux.
+   La Base nationale des commerces ouverte, interrogée par SIREN et par téléphone, complète aussi les sites et les e-mails,
+   dans la même ville seulement.
 5. Foursquare (données ouvertes) complète les commerces déjà trouvés : sites et e-mails, dans le monde entier.
 6. Les archives publiques du web (Common Crawl) : beaucoup de sites ont remplacé leur adresse par un formulaire, ou ne répondent
-   plus. Knockador retrouve celle qu'ils montraient et ne la garde que si son domaine reçoit encore du courrier. Il ne consulte
-   jamais les archives d'un site qui refuse les robots.
+   plus. Knockador retrouve celle qu'ils montraient et ne la garde que si son domaine reçoit encore du courrier. Il ne prend
+   que l'adresse d'un service (contact@…) ou faite du nom du commerce, et ne consulte jamais les archives d'un site qui refuse les robots.
 7. Les voisines : deux boutiques du même commerçant ou les avocats d'un même cabinet répondent souvent au même téléphone. Si une
    seule a un e-mail, l'autre le reçoit aussi, avec la mention « E-mail partagé avec », pour ne pas écrire deux fois à la même personne.
 
@@ -114,7 +116,7 @@ docker compose build --pull && docker compose up -d
 - Certaines entreprises restent sans contact : surtout les sociétés immobilières, les holdings et les indépendants sans enseigne.
 - « À vérifier » signale un contact trouvé à la même adresse sous un autre nom : c'est souvent l'enseigne, parfois l'ancien occupant.
 - Le lien « Voir sur Google Maps » ouvre l'entreprise dans votre navigateur. Knockador ne lit rien chez Google.
-- Un site est dit disparu quand son nom de domaine n'existe plus.
+- Un site est dit disparu quand son nom de domaine n'existe plus, ou quand son accueil a été effacé (erreur 404 ou 410).
 - Les fiches d'un même commerce sont réunies automatiquement. Un doublon peut rester si ni le nom, ni le téléphone, ni
   l'adresse ne les relie.
 - Les entreprises opposées à l'usage commercial de leurs données sont masquées de la liste et de l'export, sauf demande.
@@ -146,6 +148,8 @@ npm start
 [hébergements classés](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/),
 [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) et
 [noms de domaine en .fr](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) (Licence Ouverte),
+[Base nationale des commerces ouverte](https://opendata.koumoul.com/datasets/skhn9yvc0np-8k7n3u9jdng8), Koumoul, d'après
+© les contributeurs d'OpenStreetMap (ODbL, ODC-By),
 données touristiques et commerciales des [Pays de la Loire](https://data.paysdelaloire.fr/) (e-SPRIT, ODbL), du
 [Pas-de-Calais](https://tourisme62.opendatasoft.com/), d'[Issy-les-Moulineaux](https://data.issy.com/) et
 d'[Île-de-France](https://data.iledefrance.fr/) (Licence Ouverte), du [Centre-Val de Loire](https://data.centrevaldeloire.fr/) (ODbL),

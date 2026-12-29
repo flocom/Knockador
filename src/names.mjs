@@ -3,7 +3,7 @@ export const flat = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u0
 
 const set = (s) => new Set(s.split(' '));
 export const FORMS = set('sarl sas sasu eurl sa sci snc selarl selas selasu scp scm earl gaec ei eirl inc ltd llc ltee gmbh ag srl bv');
-const STATUS = set('ste societe ets etablissements entreprise monsieur madame mme mr');
+export const STATUS = set('ste societe ets etablissements entreprise monsieur madame mme mr');
 const LINKS = set('le la les l un une des du de d et a au aux en');
 // Mots qu'un commerce ajoute souvent à son nom, selon son activité.
 const TRADES = [
@@ -53,12 +53,12 @@ export function company(c) {
 }
 
 export function explained(rest, words) {
-  if (!rest) return true;
-  for (const w of words) if (rest.startsWith(w) && explained(rest.slice(w.length), words)) return true;
-  return false;
+  const ok = [true];
+  for (let i = 0; i < rest.length; i++) if (ok[i]) for (const w of words) if (w && rest.startsWith(w, i)) ok[i + w.length] = true;
+  return !!ok[rest.length];
 }
 
-const PLAIN = [...COMMON, ...LINKS, ...TRADES.flatMap(([, s]) => s.split(' ')), ...'psychotherapeute psy therapie therapeute gestalt sophrologue sophrologie hypnose naturopathe kinesitherapeute orthophoniste infirmier medical massage bien etre voyage voyages'.split(' ')];
+export const PLAIN = [...COMMON, ...LINKS, ...TRADES.flatMap(([, s]) => s.split(' ')), ...'psychotherapeute psy therapie therapeute gestalt sophrologue sophrologie hypnose naturopathe kinesitherapeute orthophoniste infirmier medical massage bien etre voyage voyages'.split(' ')];
 /**
  * L'adresse du site porte-t-elle un nom propre à l'entreprise ? « psychologue-ville.fr » peut appartenir à n'importe quel confrère :
  * la page doit alors montrer le nom en toutes lettres.

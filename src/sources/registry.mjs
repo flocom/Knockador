@@ -116,6 +116,8 @@ function convert(r) {
       naf, section: nafSection(naf), activity: nafLabel(naf), address: street(e), postcode: clean(e.code_postal), city: clean(e.libelle_commune),
       lat, lon, headcount: HEADCOUNT[e.tranche_effectif_salarie] ?? '', created: clean(e.date_creation || r.date_creation), head: !!e.est_siege,
       ...NONE,
+      ...(/^1/.test(r.nature_juridique ?? '') && { person: true }), // entrepreneur individuel
+      ...(Number(r.nombre_etablissements_ouverts) > 3 && { network: true }), // l'adresse du siège n'est pas celle de chaque agence
       optout: r.opposition_diffusion_commerciale === true || r.statut_diffusion === 'P' || e.statut_diffusion_etablissement === 'P',
     });
   }

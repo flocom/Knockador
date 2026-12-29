@@ -22,9 +22,9 @@ function typo3(s, by) {
   });
 }
 
-const base64 = (s) => {
+const base64 = (s, least = 5) => {
   const t = Buffer.from(s, 'base64').toString('utf8');
-  return /^[\x20-\x7e]{5,300}$/.test(t) ? t : '';
+  return /^[\x20-\x7e]{1,300}$/.test(t) && t.length >= least ? t : '';
 };
 
 /**
@@ -73,6 +73,11 @@ export function reveal(html, decode) {
   each(/znvygb:([^"'<>\s?\\]{5,200})/gi, (m) => rot13(decode(m[1])));
   each(/\b(bWFpbHRv[A-Za-z0-9+/]{8,300}={0,2})/g, (m) => base64(m[1]).replace(/^mailto:/i, ''));
   each(/(?:data-[a-z-]*(?:mail|contact)[a-z-]*|data-(?:href|link|encoded))\s*=\s*["']([A-Za-z0-9+/]{12,300}={0,2})["']|\batob\(\s*["']([A-Za-z0-9+/]{12,300}={0,2})["']/gi, (m) => base64(m[1] ?? m[2]));
+  // Joomla 4 et 5
+  each(/<joomla-hidden-mail\b([^>]{0,2000})>/gi, (m) => {
+    const [a, b] = ['first', 'last'].map((k) => base64(m[1].match(new RegExp(`\\b${k}=["']([A-Za-z0-9+/=]{2,300})`))?.[1] ?? '', 1));
+    return a && b ? `${a}@${b}` : '';
+  });
   // Adresse coupée en deux attributs
   each(/<[a-z][^>]{0,600}?\bdata-(?:user|name|login|local|account|part1|before|u)\s*=\s*["']([\w.+-]{1,64})["'][^>]{0,300}?\bdata-(?:domain|host|website|part2|after|d)\s*=\s*["']@?([a-z0-9.-]+\.[a-z]{2,24})["']/gi, (m) => `${m[1]}@${m[2]}`);
 
@@ -105,7 +110,19 @@ export function scripts(code, decode) {
 export function quoted(code) {
   if (!/@|\\u0040/.test(code)) return [];
   const s = code.replace(/\\u0040/gi, '@').replace(/\\+[nrt]/g, ' ').replace(/\\+(["'/])/g, '$1');
-  return [...new Set([...s.matchAll(/[[,:]\s*["']\s*([a-z0-9][\w.+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,24})\s*["']/gi)].map((m) => m[1]))].slice(0, 20);
+  const lone = [...new Set([...s.matchAll(/[[,:]\s*["']\s*([a-z0-9][\w.+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,24})\s*["']/gi)].map((m) => m[1]))].slice(0, 20);
+  if (lone.length) return lone;
+  // À défaut, au milieu d'une phrase affichée ; jamais dans un commentaire, où signent les auteurs du programme.
+  let bare = '';
+  for (let i = 0; i < s.length;) {
+    const from = s.indexOf('/*', i);
+    const to = from < 0 ? -1 : s.indexOf('*/', from + 2);
+    bare += s.slice(i, from < 0 ? undefined : from);
+    i = to < 0 ? s.length : to + 2;
+  }
+  bare = bare.replace(/(^|[^:"'\\])\/\/[^\n]*/gm, '$1');
+  const all = [...new Set([...bare.matchAll(/["'`]([^"`\n]{0,400}?[\s:])([a-z0-9][\w.+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,24})(?=[\s"'.,;<])/gi)].filter((m) => !/\b(ex|exemple|example|e\.g|invalid\w*|format|report|bugs?|auth?ors?|auteur|maintain\w*|licen[cs]e)\b/i.test(m[1].slice(-80))).map((m) => m[2]))];
+  return all.length < 3 ? all : [];
 }
 
 /** Pages où chaque technologie range les coordonnées. */

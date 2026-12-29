@@ -50,7 +50,7 @@ const EN = {
   'Son e-mail vient des archives du web : il peut être ancien.': 'Its email comes from the web archives, so it may be old.', 'Rien non plus dans les archives du web.': 'Nothing in the web archives either.',
   'Trop de lectures en même temps. Réessayez dans un instant.': 'Too many readings at once. Try again in a moment.', 'Aucun contact valable à ajouter.': 'No valid contact to add.', 'Cette entreprise n’est plus dans la liste.': 'This business is no longer in the list.',
   'Refuse la prospection': 'Opted out of marketing', 'Son site n’existe plus': 'Its website is gone',
-  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, portails régionaux, © OpenStreetMap, Overture Maps, Foursquare': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, regional portals, © OpenStreetMap, Overture Maps, Foursquare',
+  'Version {v} · Données : Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, Koumoul, portails régionaux, © OpenStreetMap, Overture Maps, Foursquare': 'Version {v} · Data: Recherche d’entreprises (data.gouv.fr), ADEME, Agence Bio, Annuaire Santé, Acceslibre, Koumoul, regional portals, © OpenStreetMap, Overture Maps, Foursquare',
   'Les suggestions ne répondent pas. Écrivez le lieu en entier, puis lancez la recherche.': 'Suggestions are not responding. Type the full place, then start the search.',
   // Réglages
   'Réglages': 'Settings',

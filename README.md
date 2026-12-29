@@ -42,7 +42,8 @@ uses open data, needs no API key and runs in a single Docker container on your o
 
 - **Radius search anywhere.** Type an address or a city, click on the map, or use your current position.
 - **Contact details.** Phone numbers, emails, website, Facebook, Instagram, LinkedIn, WhatsApp and contact page.
-- **Businesses without a website.** One filter shows them. It includes companies whose domain name no longer exists.
+- **Businesses without a website.** One filter shows them. It includes companies whose domain name no longer exists or
+  whose home page has been deleted.
 - **Complete company register in France.** Every open establishment in the official register, with SIRET number,
   activity code, address and headcount.
 - **Duplicates merged automatically.** The same shop listed twice, under two names or by several sources, becomes one entry.
@@ -83,10 +84,12 @@ flowchart LR
    other likely pages. It understands WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, JavaScript sites and the usual ways
    of writing an address in code. When no website is known, it looks for one and keeps it only if the phone number, company
    number or address matches. In France, it also compares each name with the list of all .fr domain names, and looks for the
-   business on the websites of nearby town halls and tourist offices. You can already use the list while this runs.
+   business on the websites of nearby town halls and tourist offices, and looks up the company number and phone number in an
+   open database of French shops, which may list its website or email. You can already use the list while this runs.
 3. **It looks in the past.** Many websites replaced their email with a form, or no longer respond. Knockador finds the address
    they used to publish in the Common Crawl web archives and in Foursquare's open data, and keeps it only if its domain still
-   receives mail. It never uses the archives of a website that refuses robots.
+   receives mail. It takes only addresses of a service (contact@…) or made of the business's own name, and never uses the archives of a
+   website that refuses robots.
 4. **It asks next door.** Two shops with one owner, or the lawyers of one firm, often answer the same phone. When only one of
    them has an email, the other gets it too, marked "Email shared with" so that nobody is written to twice.
 5. **It flags what is uncertain.** A contact found at the same address under another name is marked "To check".
@@ -261,6 +264,7 @@ and every installation picks it up.
 | [Public services directory, DILA](https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales/) | Public services and town halls in France | Licence Ouverte |
 | [Classified accommodation, Atout France](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/) | Hotel and campsite websites in France | Licence Ouverte |
 | [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) | Websites of places open to the public in France | Licence Ouverte |
+| [Base Nationale des Commerces Ouverte](https://opendata.koumoul.com/datasets/skhn9yvc0np-8k7n3u9jdng8), Koumoul, from © OpenStreetMap contributors | Websites and emails of businesses with the same company number or phone number, in the same town | ODbL, ODC-By |
 | [Pays de la Loire tourism data](https://data.paysdelaloire.fr/), e-SPRIT | Restaurants, activities and accommodation in this region | ODbL |
 | [Pas-de-Calais tourism data](https://tourisme62.opendatasoft.com/), Pas-de-Calais tourist board | Shops, restaurants, craftspeople and accommodation in this department | Licence Ouverte |
 | [Issy-les-Moulineaux](https://data.issy.com/), [Île-de-France](https://data.iledefrance.fr/) and [Centre-Val de Loire](https://data.centrevaldeloire.fr/) portals | Shops, local producers and cultural venues | Licence Ouverte, ODbL |

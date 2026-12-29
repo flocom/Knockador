@@ -4,13 +4,14 @@ import { add, email, link, modern, phone, platform } from './contact.mjs';
 import { getSetting, setSetting, tx } from './db.mjs';
 import { mark, merge } from './importer.mjs';
 import { distance } from './geo.mjs';
-import { bySiret, dedupe, join, lenders, pairs, sameName, words } from './merge.mjs';
+import { bySiret, dedupe, join, lenders, oppose, pairs, sameName, words } from './merge.mjs';
 import { delivers } from './mail.mjs';
-import { townOf } from './names.mjs';
+import { flat, townOf } from './names.mjs';
 import { options, setOptions } from './settings.mjs';
+import { alone, trade } from './sources/archive.mjs';
 import { matcher } from './sources/directories.mjs';
 import { entry } from './sources/regions.mjs';
-import { DEEP, discover, gone, guesses, own, ROLE, visit } from './web.mjs';
+import { DEEP, discover, gone, guesses, own, renamed, ROLE, visit } from './web.mjs';
 
 // Territoires couverts par le registre français.
 const FRANCE = new Set(['FR', 'GP', 'MQ', 'GF', 'RE', 'YT', 'BL', 'MF', 'PM']);
@@ -27,10 +28,15 @@ const READING = 55_000; // ms pour une lecture demandée d'un clic : au-delà, u
 const SPOT = 60; // mètres, pour une fiche d'une édition passée
 const SURE = 0.5; // confiance minimale d'Overture pour un lieu qu'aucune autre source ne connaît
 
-// La même entreprise est cherchée une fois, quel que soit le chemin qui y mène.
+// La même entreprise est cherchée une fois, quel que soit le chemin qui y mène ; avec un nouvel indice, elle l'est encore.
 const PROVEN = 5; // avant cette version, un nom trop courant pouvait faire accepter le site d'un confrère
-const seekKey = (c, country, hosts) => `?${DEEP}|${guesses(c, country)[0] ?? hosts?.[0]}|${c.postcode}|${c.address}`;
+const seekKey = (c, country, hosts, pages = []) => [`?${DEEP}|${guesses(c, country)[0] ?? hosts?.[0] ?? c.key}|${c.postcode}|${c.address}`, renamed(c.oldSite), ...pages].filter(Boolean).join('|');
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, '');
+/** Le tri des adresses dépend de l'entreprise : deux commerces sur le même site ont chacun leur entrée. */
+const pastKey = (c, address) => `#past|${address}|${flat(c.name)}|${flat(c.aka)}|${townOf(c)}|${alone(c) ? 1 : 0}`;
+/** Une page de magasin a sa propre entrée : celle d'une ville ne sert pas pour le magasin d'une autre. */
+const pageOf = (url) => hostOf(url) + new URL(url).pathname.replace(/\/$/, '') + new URL(url).search;
+
 
 /** Une fiche sans ville emprunte celle de la plus proche qui en a une. */
 function around(c, placed) {
@@ -51,10 +57,11 @@ export class Searches {
   #reads = new Map(); // lectures demandées d'un clic
   #halt = new AbortController();
 
-  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, regions = null, domains = null, portals = null, foursquare = null, archive = null, agent, log = console, web = { visit, gone, discover } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, regions, domains, portals, foursquare, archive, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, regions = null, domains = null, portals = null, foursquare = null, archive = null, banco = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, regions, domains, portals, foursquare, archive, banco, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
+    db.prepare("DELETE FROM sites WHERE host LIKE '#archive|%' AND at<?").run(Date.now() - SITE_LIFE);
     this.#tidy();
   }
 
@@ -107,6 +114,7 @@ export class Searches {
   import(id, rows) {
     const s = this.get(id);
     const { list, completed, added, ignored } = merge(this.companies(id), rows, s);
+    if (FRANCE.has(s.country)) oppose(list);
     const data = JSON.stringify(rows);
     const notes = [['Import : {a} complétées, {b} ajoutées, {c} sans correspondance dans cette zone.', { a: completed, b: added, c: ignored }]];
     tx(this.db, () => {
@@ -209,11 +217,20 @@ export class Searches {
     if (c.emails.length) this.#giveBack(now);
     const values = (x) => [...x.emails, ...x.phones, x.website, x.form, ...x.links.map((l) => l.url)].filter(Boolean);
     const before = new Set(values(now));
-    if (c.oldSite && now.website === c.oldSite) Object.assign(now, { oldSite: c.oldSite, website: '' });
+    if (c.oldSite && now.website === c.oldSite) Object.assign(now, { oldSite: c.oldSite, website: '', lost: c.lost });
+    if (renamed(now.website) && c.website && c.website !== now.website) now.website = ''; // le même site, à sa nouvelle adresse
     add(now, { emails: c.emails, phones: c.phones, urls: [c.website, ...c.links.map((l) => l.url)], form: c.form }, country);
-    if (now.website && now.website !== now.oldSite) delete now.oldSite;
+    if (now.website && now.website !== now.oldSite) {
+      delete now.oldSite;
+      delete now.lost;
+    }
     this.#write(id, now);
     return { company: now, found: values(now).filter((v) => !before.has(v)), notes };
+  }
+
+  /** Adresses que ce site montrait les années passées, sans celles de personnes. */
+  #past(c, address, signal) {
+    return this.archive.emails(address, { names: [c.name, c.aka].filter(Boolean), town: townOf(c).replace(/ /g, ''), keep: (l) => trade(c, l), signal }).then((l) => trade(c, l));
   }
 
   /** Le site connu, sinon celui qui se cherche, puis les archives. */
@@ -223,22 +240,22 @@ export class Searches {
     if (c.website) {
       const host = hostOf(c.website);
       const same = list.filter((x) => x.website && hostOf(x.website) === host);
-      const trim = (x) => new URL(x.website).pathname.replace(/\/$/, '');
       if (same.length > SHARED) {
         shut = true;
         notes.push(['Son site est celui d’une enseigne nationale : ses contacts ne sont pas ceux de ce lieu.']);
       } else {
-        const found = await this.#site(c, host, country, signal, true);
+        const found = await this.#site(c, country, signal, true);
         signal.throwIfAborted();
-        if (found) keep(new Set(same.map(trim)).size > 1 ? host + trim(c) : host, found);
+        if (found) keep(pageOf(c.website), found);
         if (!found) notes.push(['Son site ne répond pas pour l’instant.']);
         else if (found.dead) {
-          Object.assign(c, { oldSite: c.website, website: '' });
+          Object.assign(c, { oldSite: c.website, website: '', lost: !!found.lost });
           notes.push(['Son site n’existe plus.']);
         } else if (found.closed) {
           shut = true;
           notes.push(['Son site refuse la lecture automatique : ouvrez-le et copiez son texte ci-dessous.']);
         } else {
+          if (found.moved) Object.assign(c, { website: found.moved });
           add(c, own(c, found), country);
           notes.push([c.emails.length ? 'Son site a été relu.' : 'Son site a été relu : il n’affiche aucun e-mail.']);
         }
@@ -251,7 +268,7 @@ export class Searches {
         hosts = await this.domains.match([c], wait).then((r) => r.found.get(c) ?? [], () => []);
         signal.throwIfAborted();
       }
-      const found = await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c, list.filter((x) => x.postcode && x.city)) }, { agent: this.agent, signal, country, hosts });
+      const found = await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c, list.filter((x) => x.postcode && x.city)) }, { agent: this.agent, signal, country, hosts, sure: !!c.lost });
       signal.throwIfAborted();
       if (found !== undefined) keep(seekKey(c, country, hosts), found);
       if (found) {
@@ -261,13 +278,13 @@ export class Searches {
     }
     const address = c.website || c.oldSite;
     if (c.emails.length || !address || shut || !this.archive || this.archive.resting) return;
-    const emails = await this.archive.emails(address, { names: [c.name, c.aka].filter(Boolean), town: townOf(c).replace(/ /g, ''), signal }).catch((e) => {
+    const emails = await this.#past(c, address, signal).catch((e) => {
       signal.throwIfAborted();
       this.log.error(`Archives du web : ${e.message}`);
       return null;
     });
     if (!emails) return;
-    keep(`#archive|${address}`, emails);
+    keep(pastKey(c, address), emails);
     const alive = [];
     for (const e of own({ ...c, website: address }, { emails }).emails) if (await delivers(e)) alive.push(e);
     notes.push([add(c, { emails: alive.slice(0, 3) }, country) ? 'Son e-mail vient des archives du web : il peut être ancien.' : 'Rien non plus dans les archives du web.']);
@@ -430,6 +447,7 @@ export class Searches {
       list.length = MAX_LIST;
       notes.push(['Seules les {n} plus proches sont gardées.', { n: MAX_LIST }]);
     }
+    if (france) oppose(list);
     for (const c of list) delete c.sure;
     return { list, notes };
   }
@@ -481,6 +499,22 @@ export class Searches {
       await complete(pairs(list, await calm(this.overture.before({ lat, lon, radius, signal }), 'Overture, édition précédente', [])).filter(same), 'overture');
     }
     if (this.foursquare && use.foursquare) await complete(pairs(list, await calm(this.foursquare.search({ lat, lon, radius, signal }), 'Foursquare', [])), 'foursquare');
+    const pages = new Map();
+    if (this.banco && france && use.annuaires) {
+      const want = list.filter((c) => lacking(c) && !c.optout && c.sources.join() !== 'registre');
+      const siren = (c) => (/^\d{14}$/.test(c.siret) ? c.siret.slice(0, 9) : '');
+      const { sirens, phones } = await calm(this.banco.search({ sirens: [...new Set(want.map(siren).filter(Boolean))], phones: want.flatMap((c) => c.phones), signal }), 'Base des commerces', { sirens: new Map(), phones: new Map() });
+      const taken = new Set(list.filter((c) => c.website).map((c) => hostOf(c.website)));
+      const here = (c) => (r) => flat(r.town) === townOf(c);
+      for (const c of want) {
+        // Dans la même ville seulement : ailleurs, ce sont les contacts d'un autre établissement. Une adresse avec un chemin est souvent la page d'un portail.
+        const near = [...(sirens.get(siren(c)) ?? []), ...c.phones.flatMap((p) => phones.get(p) ?? [])].filter(here(c));
+        for (const { siret, email: e } of near) if (lacking(c) && e && siren(c) && siret.startsWith(siren(c)) && !ROLE.test(e) && (await delivers(e)) && add(c, { emails: [e] }, country)) write(c);
+        const urls = near.map((r) => link(r.website)).filter((u) => u && new URL(u).pathname === '/' && !platform(u) && !taken.has(hostOf(u)));
+        if (urls.length) pages.set(c, [...new Set(urls)].slice(0, 2));
+      }
+      signal.throwIfAborted();
+    }
     const hosts = new Map();
     for (const c of list) {
       if (!c.website) continue;
@@ -490,15 +524,12 @@ export class Searches {
     }
     const todo = (use.sites ? [...hosts] : []).filter(([, all]) => all.length <= SHARED && all.some((c) => !c.emails.length || !c.phones.length));
     // Plusieurs commerces chez le même hébergeur de pages : chacun a la sienne.
-    for (const [i, [host, all]] of [...todo.entries()].reverse()) {
-      const paths = Map.groupBy(all, (c) => new URL(c.website).pathname.replace(/\/$/, ''));
-      if (paths.size > 1) todo.splice(i, 1, ...[...paths].map(([path, some]) => [host + path, some]));
-    }
+    for (const [i, [, all]] of [...todo.entries()].reverse()) todo.splice(i, 1, ...Map.groupBy(all, (c) => pageOf(c.website)));
     const missed = Math.max(0, todo.length - MAX_SITES);
     todo.length = Math.min(todo.length, MAX_SITES);
     const blank = () => list.filter((c) => use.trouver && !c.website && !c.emails.length && !c.optout);
     // Au registre seul, la plupart sont des sociétés sans activité publique : on ne cherche que celles qui ont une enseigne, des salariés ou un nom de domaine à leur nom.
-    const lively = (c) => (c.sources.join() !== 'registre' || c.aka || (c.headcount && c.headcount !== 'Aucun salarié')) && guesses(c, country).length;
+    const lively = (c) => pages.has(c) || (c.sources.join() !== 'registre' || c.aka || (c.headcount && c.headcount !== 'Aucun salarié')) && guesses(c, country).length;
     // La liste des noms de domaine se lit, ou se télécharge, pendant que les sites connus sont visités.
     const none = { found: new Map(), late: false };
     const matching = this.domains && france ? calm(this.domains.match(blank(), signal), 'Noms de domaine', none) : Promise.resolve(none);
@@ -519,13 +550,18 @@ export class Searches {
         const [host, all] = job;
         const old = JSON.parse(known.get(host, Date.now() - SITE_LIFE)?.data ?? 'null');
         const fresh = old && (old.deep >= DEEP || old.dead || old.emails.length); // les versions d'avant lisaient moins bien
-        const found = fresh ? old : await this.#site(all[0], host, country, signal, last);
+        const found = fresh ? old : await this.#site(all[0], country, signal, last);
         signal.throwIfAborted();
         if (!last && (!found || (found.deep === 0 && !found.emails.length))) again.push(job);
+        if (found && all[0].website && pageOf(all[0].website) !== host) found.moved = all[0].website; // second essai, déjà à la nouvelle adresse
         if (!fresh && found) keep.run(host, Date.now(), JSON.stringify(found));
         for (const c of found ? all : []) {
-          if (found.dead) Object.assign(c, { oldSite: c.website, website: '' });
-          else if (!add(c, own(c, found), country)) continue;
+          if (found.dead) {
+            Object.assign(c, { oldSite: c.website, website: '', lost: !!found.lost });
+          } else {
+            if (found.moved) c.website = found.moved;
+            if (!add(c, own(c, found), country) && !found.moved) continue;
+          }
           write(c);
         }
       }
@@ -533,15 +569,17 @@ export class Searches {
     const find = async () => {
       for (let c; (c = seek.shift()); step()) {
         if (c.emails.length || c.website) continue;
-        const key = seekKey(c, country, domains.get(c));
+        const clues = pages.get(c);
+        const key = seekKey(c, country, domains.get(c), clues);
         // Un site déjà trouvé, avec son e-mail, le reste quand la lecture progresse.
         const past = known.get(key.replace(/^\?\d+/, `?${Math.max(PROVEN, DEEP - 1)}`), Date.now() - SITE_LIFE);
         const old = known.get(key, Date.now() - SITE_LIFE) ?? (JSON.parse(past?.data ?? 'null')?.emails.length ? past : undefined);
-        const found = old ? JSON.parse(old.data) : await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c, placed) }, { agent: this.agent, signal, country, hosts: domains.get(c) ?? [] });
+        const found = old ? JSON.parse(old.data) : await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c, placed) }, { agent: this.agent, signal, country, hosts: domains.get(c) ?? [], pages: clues ?? [], sure: !!c.lost });
         signal.throwIfAborted();
         if (!old && found !== undefined) keep.run(key, Date.now(), JSON.stringify(found));
-        if (!found || c.website || !add(c, { ...found, urls: [found.site, ...found.urls] }, country)) continue;
+        if (!found || c.website || !add(c, own({ ...c, website: found.site }, { ...found, urls: [found.site, ...found.urls] }), country)) continue;
         delete c.oldSite; // il a changé d'adresse
+        delete c.lost;
         write(c);
       }
     };
@@ -581,10 +619,10 @@ export class Searches {
         found: (c, x) => {
           if (!add(c, x, country)) return;
           write(c);
-          if (c.website && lacking(c)) extra.set(new URL(c.website).hostname.replace(/^www\./, ''), [c]);
+          if (c.website && lacking(c) && !hosts.has(hostOf(c.website))) extra.set(pageOf(c.website), [c]);
         },
       }), 'Portails locaux');
-      if (use.sites) again.push(...[...extra].filter(([host]) => !hosts.has(host)));
+      if (use.sites) again.push(...extra);
     };
     await Promise.all([local().then(step), ...Array.from({ length: GUESSES }, find)]);
     await Promise.all(Array.from({ length: VISITS }, () => read(again, true)));
@@ -598,14 +636,19 @@ export class Searches {
       for (let c; old.length; step()) {
         c = old.shift();
         const address = c.website || c.oldSite;
-        const host = new URL(address).hostname.replace(/^www\./, '');
-        const shut = [host, host + new URL(address).pathname.replace(/\/$/, '')].some((k) => JSON.parse(known.get(k, 0)?.data ?? 'null')?.closed);
+        const host = hostOf(address);
+        const shut = [host, pageOf(address)].some((k) => JSON.parse(known.get(k, 0)?.data ?? 'null')?.closed);
         if (hosts.get(host)?.length > SHARED || shut) continue;
-        const key = `#archive|${address}`;
+        const key = pastKey(c, address);
         let emails = store.get(key, SITE_LIFE);
         if (!emails) {
+          const all = store.get(`#archive|${address}`, SITE_LIFE); // gardées par une version d'avant
+          const good = trade(c, all ?? []);
+          if (all && (good.length || !all.length)) emails = good;
+        }
+        if (!emails) {
           if (this.archive.resting || Date.now() > until) continue; // en pause, les adresses déjà trouvées servent encore
-          emails = await calm(this.archive.emails(address, { names: [c.name, c.aka].filter(Boolean), town: townOf(c).replace(/ /g, ''), signal }), 'Archives du web', null);
+          emails = await calm(this.#past(c, address, signal), 'Archives du web', null);
           if (!emails) continue;
           store.put(key, emails);
         }
@@ -624,12 +667,17 @@ export class Searches {
   }
 
   /** null : site injoignable pour l'instant, à retenter une autre fois. */
-  async #site(c, host, country, signal, last) {
+  async #site(c, country, signal, last) {
+    // L'hébergeur a changé de nom : le même compte est à sa nouvelle adresse, si la page est bien celle de l'entreprise.
+    if (renamed(c.website)) {
+      const found = await this.web.discover({ ...c, oldSite: c.website, website: '' }, { agent: this.agent, signal, country, only: true });
+      if (found) return { ...found, moved: found.site };
+    }
     try {
       return await this.web.visit(c.website, { agent: this.agent, signal, country, names: [c.name, c.aka].filter(Boolean), town: townOf(c).replace(/ /g, ''), ...(last && { limit: 15_000 }) }); // au second essai, plus de patience
     } catch (e) {
       signal.throwIfAborted();
-      return e.code === 'ENOTFOUND' && (await this.web.gone(host.split('/')[0])) ? { dead: true } : null;
+      return e.code === 'ENOTFOUND' && (await this.web.gone(hostOf(c.website))) ? { dead: true } : null;
     }
   }
 }

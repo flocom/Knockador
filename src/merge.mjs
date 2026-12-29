@@ -1,6 +1,7 @@
 // Rapproche les sources : la première liste fait foi, les suivantes la complètent.
 import { add } from './contact.mjs';
 import { distance } from './geo.mjs';
+import { FORMS, PLAIN, STATUS, townOf } from './names.mjs';
 
 const NEAR = 150; // mètres, pour un même nom
 const NEAR_PHONE = 300; // mètres, pour un même téléphone
@@ -202,6 +203,33 @@ function sameStreet(a, b) {
   }
   return row[r.length] <= 2;
 }
+const REGIONS = 'alsace aquitaine auvergne bourgogne bretagne centre champagne corse franche comte ile france languedoc limousin lorraine midi pyrenees nord normandie nouvelle occitanie paca picardie poitou charentes provence alpes azur cote rhone savoie touraine anjou vendee atlantique ouest sud est'.split(' ');
+
+/** Le registre connaît une opposition à la prospection : elle vaut aussi pour la fiche d'une carte au même numéro, dans la même rue, sous le même nom. */
+export function oppose(list) {
+  const kind = (c) => {
+    const w = fold(c.address).match(/(?:^|\s)\d+\s*(?:bis|ter|quater|[a-d](?=[\s,]))?[\s,]+([a-z]+)/)?.[1] ?? '';
+    return TYPES.has(SHORT[w] ?? w) ? SHORT[w] ?? w : '';
+  };
+  const against = Map.groupBy(list.filter((c) => c.optout && c.siret && street(c)), street);
+  const PLACES = 'marche halles gare port poste eglise cathedrale mairie centre commercial place pont plage parc jardin chateau theatre ville village vieux vieille grand grande petit petite nouveau nouvelle associes angle coin'.split(' ');
+  const common = new Set([...PLACES, ...PLAIN, ...FORMS, ...STATUS, ...REGIONS]);
+  for (const c of against.size ? list : []) {
+    if (c.optout || c.siret) continue;
+    const at = street(c);
+    const same = (against.get(at) ?? []).some((o) => {
+      if (distance(c.lat, c.lon, o.lat, o.lon) > CLOSE || (kind(c) && kind(o) && kind(c) !== kind(o))) return false;
+      const skip = new Set([...common, ...townOf(c).split(' '), ...townOf(o).split(' ')]);
+      // Le même nom entier, ou ce qui en reste sans métier, lieu ni forme juridique. Le nom de la rue ne prouve rien.
+      const own = (x) => names(x).flatMap((w) => [[...w].sort().join(' '), w.filter((y) => !skip.has(y) && !/^\d+$/.test(y)).sort().join('')]).filter((s) => s.length >= 4 && !at.split(' ')[1].includes(s));
+      const theirs = new Set(own(o));
+      return own(c).some((s) => theirs.has(s));
+    });
+    if (same) c.optout = true;
+  }
+  return list;
+}
+
 const page = (c) => c.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/[/#?]+$/, '').toLowerCase();
 
 /** Ce que deux fiches ont en commun suffit-il à dire que c'est le même commerce ? */
@@ -275,7 +303,7 @@ export function dedupe(list) {
 function unite(a, b) {
   // Une opposition à la prospection vaut pour toute la société, et ses contacts ne passent pas à une autre.
   const same = a.siret && b.siret && (a.siren || a.siret.slice(0, 9)) === (b.siren || b.siret.slice(0, 9));
-  if (b.optout && same) a.optout = true;
+  if (b.optout && (same || (!a.siret && !b.siret))) a.optout = true;
   if (!b.optout || a.optout) add(a, { phones: b.phones, emails: b.emails, urls: [b.website, ...b.links.map((l) => l.url)], form: b.form });
   a.sources = [...new Set([...a.sources, ...b.sources])];
   if (b.mine) a.mine = [...new Set([...(a.mine ?? []), ...b.mine])];
