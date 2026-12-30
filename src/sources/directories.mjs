@@ -11,7 +11,9 @@ import { email, phone } from '../contact.mjs';
 import { words } from '../merge.mjs';
 import { FORMS, explained, flat, plainWords, townOf } from '../names.mjs';
 import { getJson, pace } from '../net.mjs';
+import { ROLE } from '../web.mjs';
 import { unzip } from './domains.mjs';
+import { LISTS } from './official.mjs';
 
 const FORMAT = 1;
 const LIFE = 30 * 24 * 3600_000;
@@ -62,7 +64,9 @@ export const SOURCES = [
       return { siret: '', postcode: v.cp, person: '', names: [v.nombre], phones: [String(v.telefono ?? '').replace(/^\+00 /, '+')], email: /baja/i.test(v.estado) ? '' : v.email };
     },
   })),
+  ...LISTS,
 ];
+const MANY = 4; // une adresse sous autant de noms est celle d'un groupe ou d'un office
 /** Code postal sans espace ni tiret, pour comparer. */
 const code = (p) => String(p ?? '').replace(/[\s-]/g, '').toUpperCase();
 
@@ -126,6 +130,7 @@ export class Directories {
     const written = pipeline(out, fs.createWriteStream(part, { mode: 0o600 }));
     written.catch(() => {}); // attendu plus bas : un disque plein ne doit pas arrêter le serveur
     const seen = new Set();
+    const shared = new Set();
     let titles;
     const put = async (cells) => {
       if (!titles) {
@@ -135,15 +140,26 @@ export class Directories {
       const r = s.row(Object.fromEntries(titles.map((t, i) => [t, cells[i] ?? ''])));
       const mail = email(r.email);
       const postcode = code(r.postcode);
-      if (!mail || /mssante/.test(mail) || !(s.country ? /^[A-Z0-9]{4,8}$/ : /^\d{5}$/).test(postcode)) return;
-      const line = `${postcode}\t${JSON.stringify({ siret: /^\d{14}$/.test(r.siret) ? r.siret : '', postcode, person: r.person.trim(), names: r.names.filter(Boolean), phones: [...new Set(r.phones.map((p) => phone(p, s.country ?? 'FR')).filter(Boolean))], email: mail })}\n`;
+      if (!mail || /mssante/.test(mail) || (s.quoted && (ROLE.test(mail) || shared.has(mail))) || !(s.country ? /^[A-Z0-9]{4,8}$/ : /^\d{5}$/).test(postcode)) return;
+      const line = `${postcode}\t${JSON.stringify({ siret: /^\d{14}$/.test(r.siret) ? r.siret : '', postcode, person: r.person.trim(), names: r.names.filter(Boolean), ...(r.address && { address: r.address.trim() }), phones: [...new Set(r.phones.map((p) => phone(p, s.country ?? 'FR')).filter(Boolean))], email: mail })}\n`;
       if (seen.has(line)) return;
       seen.add(line);
       if (!out.write(line)) await Promise.race([once(out, 'drain'), written]);
     };
     try {
-      if (s.quoted) for (const cells of csvRows(new TextDecoder(s.encoding).decode(await res.arrayBuffer()), s.separator)) await put(cells);
-      else {
+      if (s.quoted) {
+        const [head = [], ...lines] = csvRows(new TextDecoder(s.encoding).decode(await res.arrayBuffer()), s.separator);
+        await put(head);
+        const names = new Map();
+        for (const cells of lines) {
+          const r = s.row(Object.fromEntries(titles.map((t, i) => [t, cells[i] ?? ''])));
+          const mail = email(r.email);
+          if (mail) names.set(mail, (names.get(mail) ?? new Set()).add(words(r.names.find(Boolean) ?? r.person).join(' ')));
+        }
+        for (const [mail, all] of names) if (all.size >= MANY) shared.add(mail);
+        for (const cells of lines) await put(cells);
+      }
+      if (!s.quoted) {
         const raw = Readable.fromWeb(res.body);
         const input = s.zip ? createInflateRaw() : raw;
         const flow = s.zip ? pipeline(raw, unzip(), input) : null;
@@ -211,6 +227,7 @@ export function matcher(rows) {
     const here = near.filter((r) => r.abroad && at(r) && at(r) === at(c));
     // Une chaîne a une boîte par magasin : seulement celle de cette adresse.
     if (here.length) return mails(here);
-    return near.some((r) => r.chain) || (near.some((r) => r.abroad) && new Set(near.map((r) => r.email)).size > 1) ? [] : mails(near);
+    // Un remplaçant figure une fois par cabinet, avec l'adresse de chaque confrère : aucune n'est la sienne.
+    return near.some((r) => r.chain) || new Set(near.map((r) => r.email)).size > 1 ? [] : near.map((r) => r.email).slice(0, 1);
   };
 }

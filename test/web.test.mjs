@@ -57,7 +57,7 @@ test('lecture d’une page : contacts gardés, pièges écartés', () => {
   assert.deepEqual(x.emails, ['bonjour@cafe-ole.fr', 'resa@cafe-ole.fr', 'ole35@gmail.com']);
   assert.deepEqual(x.phones, ['+33 2 99 00 00 01']);
   assert.deepEqual(x.urls, ['https://www.facebook.com/cafeole']);
-  assert.deepEqual(x.pages, { contact: 'https://www.cafe-ole.fr/nous-contacter', legal: 'https://www.cafe-ole.fr/ml', more: [] });
+  assert.deepEqual([x.pages.contact, x.pages.legal, x.pages.more], ['https://www.cafe-ole.fr/nous-contacter', 'https://www.cafe-ole.fr/ml', []]);
 });
 
 test('mentions légales : ni le téléphone ni l’adresse de l’hébergeur', () => {

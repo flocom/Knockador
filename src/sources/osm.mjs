@@ -11,7 +11,8 @@ export class Osm {
     Object.assign(this, { servers, agent, wait });
   }
 
-  async search({ lat, lon, radius, sections, country, signal }) {
+  async search({ lat, lon, radius, margin = 0, sections, country, signal }) {
+    radius += margin; // « margin » : lieux posés juste au-delà, pour les rapprocher des autres bases
     const at = `around:${Math.ceil(radius)},${lat.toFixed(6)},${lon.toFixed(6)}`;
     const query = `[out:json][timeout:120];(${OSM_FILTERS.map((f) => `nwr(${at})[name]${f};`).join('')});out center tags ${LIMIT};`;
     const data = await this.#ask(query, signal);

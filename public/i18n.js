@@ -104,6 +104,8 @@ const EN = {
   '{n} sites plus éloignés n’ont pas été visités : réduisez le rayon pour les lire.': '{n} websites further away were not visited. Reduce the radius to read them.',
   'Le site de {n} entreprises plus éloignées n’a pas été cherché : réduisez le rayon pour l’avoir.': 'The websites of {n} businesses further away were not searched for. Reduce the radius to get them.',
   'Des annuaires se téléchargent encore : actualisez dans quelques minutes pour avoir plus d’e-mails.': 'Some directories are still downloading. Refresh in a few minutes to get more emails.',
+  'La recherche a échoué : {e}.': 'The search failed: {e}.', 'Nouvel essai automatique dans {n} minutes.': 'It will try again by itself in {n} minutes.', 'Actualisez plus tard.': 'Refresh later.',
+  'Des annuaires se téléchargent encore : ils donneront plus d’e-mails.': 'Some directories are still downloading: they will give more emails.', 'Sans réponse : {sources}. La liste est moins complète.': 'No response from: {sources}. The list is less complete.',
   'Sans réponse : {sources}. La liste est moins complète, actualisez plus tard.': 'No response from: {sources}. The list is less complete, refresh later.', 'registre français': 'French register',
   'Zone trop dense : la liste est incomplète. Réduisez le rayon ou choisissez une activité.': 'This area is too dense, so the list is incomplete. Reduce the radius or choose a sector.', 'Seules les {n} plus proches sont gardées.': 'Only the {n} closest are kept.',
   // Export

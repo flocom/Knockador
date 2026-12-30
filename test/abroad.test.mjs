@@ -10,7 +10,7 @@ import { openDb } from '../src/db.mjs';
 import { calls } from '../src/lands.mjs';
 import { lookups } from '../src/lookup.mjs';
 import { dedupe, lenders, pairs, words } from '../src/merge.mjs';
-import { kin, nick, towns } from '../src/names.mjs';
+import { kin, nick, towns, undot } from '../src/names.mjs';
 import { Searches } from '../src/search.mjs';
 import { Archive } from '../src/sources/archive.mjs';
 import { Areas, AREAS } from '../src/sources/areas.mjs';
@@ -127,6 +127,15 @@ test('formes de société : des initiales restent dans le nom', () => {
   for (const h of ['zedetfils.ch', 'zedundfils.ch']) assert.ok(guesses({ name: 'Zed & Fils', city: '' }, 'CH').includes(h), h);
 });
 
+test('formes de société écrites avec des points, et formes nordiques et baltes', () => {
+  for (const [name, country, host] of [
+    ['Zorvik Bygg AB', 'SE', 'zorvikbygg.se'], ['Zorvik Aktiebolag', 'SE', 'zorvik.se'], ['Rovalin OÜ', 'EE', 'rovalin.ee'], ['Zoupla SIA', 'LV', 'zoupla.lv'], ['Zorvik Eiendom AS', 'NO', 'zorvikeiendom.no'], ['Zorvik A/S', 'DK', 'zorvik.dk'],
+    ['Rovalin Praha, s.r.o.', 'CZ', 'rovalinpraha.cz'], ['Zoupla Sp. z o.o.', 'PL', 'zoupla.pl'], ['Rovalin d.o.o.', 'HR', 'rovalin.hr'], ['Zoupla Norte, S.L.', 'ES', 'zouplanorte.es'], ['Rovalin S.r.l.', 'IT', 'rovalin.it'], ['Zoupla B.V.', 'NL', 'zoupla.nl'], ['S.A.R.L. Zoupla', 'FR', 'zoupla.fr'],
+  ]) assert.ok(guesses({ name, city: '' }, country).includes(host), `${name} : ${guesses({ name, city: '' }, country)}`);
+  // Des initiales en tête, un mot qui suit le point : rien n'est ôté.
+  for (const [name, kept] of [['A.S. Zoupla', 'A.S. Zoupla'], ['Zoupla D.D.step', 'Zoupla D.D.step'], ['S.A.', 'S.A.'], ['Zoupla (A.S.P.2 E)', 'Zoupla (A.S.P.2 E)']]) assert.equal(undot(name), kept);
+});
+
 test('annuaire français : « SCM Cabinet infirmier » n’est pas tout « Cabinet infirmier »', () => {
   const find = matcher([{ siret: '', postcode: '35400', person: 'Anne Zinzolin', names: ['SCM CABINET INFIRMIER'], phones: ['+33299000001'], email: 'zinzolin-invente@orange.fr', fit: () => true }]);
   const ask = (name) => find({ name, postcode: '35400', city: 'Saint-Malo', siret: '', phones: ['+33299000009'] });
@@ -171,10 +180,10 @@ test('base locale muette : la recherche continue, l’ancienne copie sert, un ar
   const make = (patience) => new Areas({ areas, cache, agent: 'test', wait: 1, log: quiet, patience });
   const at = { lat: 46.2, lon: 6.1, radius: 300, country: 'CH' };
   await make(5000).search(at);
-  fs.utimesSync(path.join(cache, 'zone-1-a.gz'), 0, 0);
+  fs.utimesSync(path.join(cache, 'zone-2-a.gz'), 0, 0);
   answer = () => new Promise(() => {});
   assert.equal((await make(5000).search(at)).length, 1);
-  fs.rmSync(path.join(cache, 'zone-1-a.gz'));
+  fs.rmSync(path.join(cache, 'zone-2-a.gz'));
   assert.deepEqual(await make(30).search(at), []);
   await assert.rejects(make(5000).search({ ...at, signal: AbortSignal.timeout(20) }));
 });

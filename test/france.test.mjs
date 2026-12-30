@@ -149,6 +149,48 @@ test('portails locaux : la fiche d’un commerce est retenue avec une preuve, ja
   assert.equal(asked.length - before, 2, 'le plan du site est gardé en mémoire');
 });
 
+test('portails locaux : un annuaire où les commerces se suivent, sans donner à l’un l’e-mail de l’autre', async () => {
+  const fiche = (name, address, phone, mail) => `<tr><td>${name}</td><td>${address}</td><td>${phone && `<a href="tel:${phone}">${phone}</a>`}</td><td>${mail && `<a href="mailto:${mail}">${mail}</a>`}</td></tr>`;
+  const site = {
+    'https://ville.test/': '<a href="/vivre">Vivre ici</a><a href="/actualites/commerces">Actualités des commerces</a>',
+    'https://ville.test/vivre': '<a href="/annuaire-des-commercants"><span>Nos commerçants</span></a>',
+    'https://ville.test/annuaire-des-commercants': [
+      fiche('Au Petit Cerf', '1 place du Port 35400 Ville', '02 99 00 00 01', ''),
+      fiche('Garage Zed', '2 rue du Four 35400 Ville', '02 99 00 00 02', 'zed@garage-zed.test'),
+      fiche('Kiosque Bleu', '3 rue du Four 35400 Ville', '', 'lecteur@bleu.test'),
+      fiche('Fleurs Violine', '4 rue du Four 35400 Ville', '02 99 00 00 04', 'mairie@ville.test'),
+      fiche('Salon Ocre', '9 rue Neuve 35400 Ville', '02 99 00 00 99', 'autre@ocre.test'),
+      fiche('Optique Rubis', '5 rue du Four 35400 Ville', '02 99 00 00 05', 'rubis@optique.test'),
+      fiche('École Grenat', '6 rue du Four 35400 Ville', '02 99 00 00 06', 'ecole@grenat.test'),
+      '<a href="?page=2">2</a><a href="/fiche/41">Atelier Garance</a><a href="/fiche/42">Le Palais des Congrès</a>',
+    ].join(''),
+    'https://ville.test/annuaire-des-commercants?page=2': `Café Indigo Email : cafe@indigo.test Site internet Téléphone : 02 99 00 00 07 ${fiche('Dupuis Marcel', '', '02 99 00 00 08', '')} Plomberie Durand depannage zinguerie toiture <a href="mailto:durand@plomberie.test">écrire</a>`,
+    'https://ville.test/fiche/41': 'Atelier Garance Tél. 02 99 00 00 09 atelier@garance.test',
+    'https://ville.test/fiche/42': '8 rue du Palais 35400 Ville congres@palais.test', // un nom tiré de la rue n'est pas prouvé par elle
+  };
+  const got = [];
+  const asked = [];
+  const p = new Portals({ osm: { ask: async () => [] }, agent: 'test', gap: 1, open: async (u) => (asked.push(u), { status: site[u] ? 200 : 404, type: 'text/html', text: site[u] ?? '', url: u }) });
+  const c = (key, name, n, more = {}) => row(key, { name, phones: n ? [`+3329900000${n}`] : [], ...more });
+  const list = [c('cerf', 'Au Petit Cerf', 1), c('zed', 'Garage Zed', 2), c('bleu', 'Kiosque Bleu', 0, { address: '3 RUE DU FOUR' }), c('violine', 'Fleurs Violine', 4), c('ocre', 'Salon Ocre', 3), c('rubis', 'Optique Rubis', 5, { optout: true }), c('indigo', 'Café Indigo', 7), c('dupuis', 'Dupuis Marcel', 8), c('garance', 'Atelier Garance', 9), c('apel', 'Amicale Grenat Soleil', 6), c('palais', 'Le Palais', 0, { address: '6 RUE DU PALAIS', postcode: '35400', city: 'Ville' })];
+  await p.contacts({ halls: ['https://ville.test'], companies: list.filter((x) => !x.optout), everyone: list, country: 'FR', lat: 48.65, lon: -2.02, radius: 500, store: { get: () => null, put: () => {} }, found: (x, y) => (got.push([x.key, ...y.emails]), x.emails = y.emails) });
+  assert.deepEqual(got, [['zed', 'zed@garage-zed.test'], ['bleu', 'lecteur@bleu.test'], ['indigo', 'cafe@indigo.test'], ['garance', 'atelier@garance.test']]);
+  assert.ok(!asked.some((u) => u.includes('actualites')));
+});
+
+test('recherche en France : la mairie d’un siège social lointain n’est pas lue', async () => {
+  let asked;
+  const s = new Searches({
+    db: openDb(':memory:'), log: quiet, registry: { search: async () => ({ companies: [] }) }, overture: { search: async () => ({ companies: [] }) },
+    osm: { search: async () => ({ companies: Array.from({ length: 60 }, (_, i) => row(`k${i}`, { name: `Zed${String.fromCharCode(97 + (i % 26), 97 + (i >> 3))}ka`, lat: 48.62 + i / 1000, postcode: i ? '35400' : '99000' })) }) },
+    services: { contacts: async () => [], halls: async ({ postcodes }) => ((asked = [...postcodes]), []) }, portals: { contacts: async () => {} },
+    web: { visit: async () => null, gone: async () => false, discover: async () => null },
+  });
+  s.create({ label: 'x', lat: 48.65, lon: -2.02, country: 'FR', radius: 5000, sections: [] });
+  await until(() => s.idle);
+  assert.deepEqual(asked, ['35400']);
+});
+
 test('administrations et hôtels classés', async (t) => {
   const at = await fake(t, (u) => (u.pathname.endsWith('json')
     ? [{ nom: 'Mairie - Ville', siret: '21000000000015', adresse: '[{"code_postal":"35600"}]', adresse_courriel: 'contact@mairie.test', telephone: '[{"valeur":"02 99 00 00 03"}]' }, { nom: 'X', adresse_courriel: 'illisible' }]

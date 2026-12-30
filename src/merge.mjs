@@ -2,8 +2,9 @@
 import { add } from './contact.mjs';
 import { distance } from './geo.mjs';
 import { FORMS, PLAIN, STATUS, explained, latin, plainWords, stem, townOf } from './names.mjs';
-import { SHAPES, SHARED_PHONE } from './lands.mjs';
+import { NEARBY, SHAPES, SHARED_PHONE } from './lands.mjs';
 
+const REGIONS = 'alsace aquitaine auvergne bourgogne bretagne centre champagne corse franche comte ile france languedoc limousin lorraine midi pyrenees nord normandie nouvelle occitanie paca picardie poitou charentes provence alpes azur cote rhone savoie touraine anjou vendee atlantique ouest sud est'.split(' ');
 const NEAR = 150; // mètres, pour un même nom
 const NEAR_PHONE = 300; // mètres, pour un même téléphone
 const NEAR_ADDRESS = 400; // mètres, pour une même adresse postale
@@ -60,6 +61,12 @@ export function bySiret(base, rows) {
   }
 }
 
+/** « Salaun », le poissonnier du quai, et « Salaun Voyages », deux rues plus loin : autre métier, autre adresse, autre téléphone. */
+const stranger = (c, o, thin) => { // thin : un seul mot en commun, au milieu d'autres
+  const [at, his] = [street(c), street(o)];
+  return !!c.section && !!o.section && c.section !== o.section && !!at && !!his && !sameStreet(at, his) && (thin || (c.phones.length > 0 && o.phones.length > 0)) && !c.phones.some((p) => o.phones.includes(p));
+};
+
 /** Complète `base` avec `others` et rend la liste réunie. `keep` : faut-il garder un lieu non rapproché ? */
 export function join(base, others, keep = () => true) {
   const near = new Map();
@@ -104,10 +111,13 @@ export function join(base, others, keep = () => true) {
     const same = [];
     for (let i = -1; i <= 1; i++) {
       for (let j = -2; j <= 2; j++) {
-        for (const r of near.get(`${y + i},${x + j}`) ?? []) if (names.some((n) => r.names.some((m) => sameName(n, m)))) same.push(r.c);
+        for (const r of near.get(`${y + i},${x + j}`) ?? []) {
+          const hits = names.flatMap((n) => r.names.filter((m) => sameName(n, m)).map((m) => [n, m]));
+          if (hits.length && !stranger(r.c, o, hits.every(([n, m]) => Math.min(n.length, m.length) === 1 && n.length !== m.length))) same.push(r.c);
+        }
       }
     }
-    const c = free(o, same, NEAR) ?? free(o, o.phones.flatMap((p) => phones.get(p) ?? []), NEAR_PHONE);
+    const c = free(o, same.filter((x) => x.section && x.section === o.section), NEAR) ?? free(o, same, NEAR) ?? free(o, o.phones.flatMap((p) => phones.get(p) ?? []), NEAR_PHONE);
     if (c) link(c, o);
     else left.push(o);
   }
@@ -129,19 +139,22 @@ export function join(base, others, keep = () => true) {
 /**
  * Rapproche des fiches d'une base plus ancienne : le même nom à côté, ou le même téléphone à la même adresse.
  * Un commerce a pu en remplacer un autre : l'adresse seule ne prouve rien ici. Rend des paires [fiche, ligne].
+ * « all » : avec celles qui refusent la prospection, pour savoir quelles lignes sont déjà connues.
  */
-export function pairs(base, rows, strict = false) {
+export function pairs(base, rows, strict = false, all = false) {
   const land = strict ? 'XX' : '';
   // « Pharmacie » ou « Balexert » : un nom trop court ou trop commun demande aussi le téléphone ou l'adresse.
   const spot = (x) => street(x) || street({ address: String(x.address ?? '').replace(/^([^,\d]+?)[\s,]+(\d+\s*[a-z]?)(?=$|[\s,])/i, '$2 $1') });
-  const safe = (c, all, name, o) => {
+  const safe = (c, list, name, o) => {
     if (!strict) return true;
+    const [call, at, his] = [c.phones.some((p) => o.phones.includes(p)), spot(c), spot(o)];
+    if (!call && at && his && c.section && o.section && c.section !== o.section && !sameStreet(at, his)) return false; // un homonyme : autre métier, autre adresse
     const known = new Set([...plainWords('XX'), ...townOf(c).split(' '), townOf(c).replace(/ /g, '')].filter(Boolean));
     const plain = (w) => w.every((x) => /^\d+$/.test(x) || explained(x, known));
-    const best = all.filter((n) => sameName(n, name)).map((n) => (n.length <= name.length ? n : name));
-    if (best.some((w) => !plain(w) && (w.length > 1 || all.some((n) => n.join(' ') === name.join(' '))))) return true;
-    if (c.phones.some((p) => o.phones.includes(p)) || sameStreet(spot(c), spot(o))) return true;
-    return best.some((w) => !plain(w)) && !(spot(c) && spot(o));
+    const best = list.filter((n) => sameName(n, name)).map((n) => (n.length <= name.length ? n : name));
+    if (best.some((w) => !plain(w) && (w.length > 1 || list.some((n) => n.join(' ') === name.join(' '))))) return true;
+    if (call || sameStreet(at, his)) return true;
+    return best.some((w) => !plain(w)) && !(at && his);
   };
   const cells = new Map();
   const phones = new Map();
@@ -151,16 +164,25 @@ export function pairs(base, rows, strict = false) {
     for (const p of c.phones) push(phones, p, c);
   }
   const out = [];
+  const sure = new Set(); // fiches dont une ligne porte le nom
   for (const o of rows) {
     const name = words(o.name, land);
     const [y, x] = [Math.floor(o.lat / CELL), Math.floor(o.lon / CELL)];
     const close = [];
     for (let i = -1; i <= 1; i++) for (let j = -2; j <= 2; j++) for (const r of cells.get(`${y + i},${x + j}`) ?? []) if (r.names.some((n) => sameName(n, name)) && safe(r.c, r.names, name, o)) close.push(r.c);
     const near = (list, max) => list.map((c) => [distance(o.lat, o.lon, c.lat, c.lon), c]).filter(([d]) => d <= max).sort((a, b) => a[0] - b[0])[0]?.[1];
-    const c = near(close, NEAR) ?? near(o.phones.flatMap((p) => phones.get(p) ?? []).filter((x) => distance(o.lat, o.lon, x.lat, x.lon) <= 25 || sameStreet(street(o), street(x))), NEAR_PHONE);
-    if (c && !c.optout) out.push([c, o]);
+    const named = near(strict ? close.filter((x) => sameStreet(spot(x), spot(o))) : [], NEAR) ?? near(close, NEAR);
+    if (named) sure.add(named);
+    const c = named ?? near(o.phones.flatMap((p) => phones.get(p) ?? []).filter((x) => distance(o.lat, o.lon, x.lat, x.lon) <= 25 || sameStreet(street(o), street(x))), NEAR_PHONE);
+    if (c && (all || !c.optout)) out.push([c, o, !!named]);
   }
-  return out;
+  if (!strict || all) return out.map(([c, o]) => [c, o]);
+  // Une fiduciaire répond pour plusieurs sociétés : le même numéro sous plusieurs noms, ou une ligne au nom de la fiche à côté, et le téléphone seul ne prouve plus rien.
+  const lines = Map.groupBy(rows.flatMap((o) => o.phones.map((p) => [p, words(o.name, land)])), (x) => x[0]);
+  const desk = (o) => o.phones.some((p) => lines.get(p).some(([, n]) => !sameName(n, words(o.name, land))));
+  // « Sep » et « Boutique SEP » : trop court pour le nom seul, mais le téléphone est le même.
+  const within = (c, o) => names(c, land).some((w) => w.every((x) => words(o.name, land).includes(x)));
+  return out.filter(([c, o, named]) => named || (!sure.has(c) && (!desk(o) || within(c, o)))).map(([c, o]) => [c, o]);
 }
 
 const DESK = 5; // au-delà, le numéro est celui d'un standard ou d'une plateforme
@@ -194,7 +216,16 @@ const WALLS = /^(68\.|64\.|66\.30|70\.10|81\.10|82\.99)/; // murs, holdings, cop
 const TYPES = new Set([...Object.values(SHORT), 'pl', 'qua']);
 const EACH = 40; // au-delà, la clé est trop commune pour comparer chaque fiche
 
-const names = (c, country = '') => [c.name, c.legal, !c.unsure && c.aka, ...(c.names ?? [])].filter(Boolean).flatMap((n) => [n, ...(n.match(/\(([^()]+)\)/g) ?? []), n.replace(/\(.*\)/g, ' ')]).map((n) => words(n, country)).filter((w) => w.length);
+// « Alpha (Suisse) SA » et « Bêta (Suisse) SA » : un pays, une ville ou un métier entre parenthèses n'est pas un second nom.
+const LANDS = new Set(['fr', 'en', 'de', 'it', 'es', 'nl', 'pt'].flatMap((l) => {
+  const say = new Intl.DisplayNames([l], { type: 'region' });
+  return [...NEARBY, 'US'].flatMap((k) => fold(say.of(k)).split(/[^\p{L}]+/u));
+}).concat(REGIONS, ['uk', 'usa', 'ue', 'eu', 'europe', 'europa', 'emea', 'international', 'holding', 'group', 'groupe']));
+const place = (n, c) => {
+  const known = new Set([...plainWords('XX'), ...LANDS, ...townOf(c).split(' ')]);
+  return words(n).every((w) => known.has(w) || /^\d+$/.test(w));
+};
+const names = (c, country = '') => [c.name, c.legal, !c.unsure && c.aka, ...(c.names ?? [])].filter(Boolean).flatMap((n) => [n, ...(n.match(/\(([^()]+)\)/g) ?? []).filter((x) => !place(x, c)), n.replace(/\(.*\)/g, ' ')]).map((n) => words(n, country)).filter((w) => w.length);
 const street = (c) => {
   const m = fold(c.address).match(/(?:^|\s)(\d+)\s*(bis|ter|quater|[a-d](?=[\s,]))?[\s,]+([^,\d]+)/);
   if (!m) return '';
@@ -216,7 +247,6 @@ function sameStreet(a, b) {
   }
   return row[r.length] <= 2;
 }
-const REGIONS = 'alsace aquitaine auvergne bourgogne bretagne centre champagne corse franche comte ile france languedoc limousin lorraine midi pyrenees nord normandie nouvelle occitanie paca picardie poitou charentes provence alpes azur cote rhone savoie touraine anjou vendee atlantique ouest sud est'.split(' ');
 
 /** Le registre connaît une opposition à la prospection : elle vaut aussi pour la fiche d'une carte au même numéro, dans la même rue, sous le même nom. */
 export function oppose(list) {

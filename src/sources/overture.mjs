@@ -42,7 +42,8 @@ export class Overture {
     return (await this.#scan(files, { sections: [], ...where })).companies;
   }
 
-  async #scan(list, { lat, lon, radius, sections, signal }) {
+  async #scan(list, { lat, lon, radius, margin = 0, sections, signal }) {
+    radius += margin;
     const dy = (radius / 111_195) * 1.01 + 1e-4;
     const dx = Math.min(180, dy / Math.max(0.01, Math.cos((lat * Math.PI) / 180)));
     const touch = ([x0, y0, x1, y1]) => y0 <= lat + dy && y1 >= lat - dy && x0 <= lon + dx && x1 >= lon - dx;

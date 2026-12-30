@@ -100,7 +100,7 @@ test('annuaires : seules les lignes utiles sont gardées, une panne laisse servi
   pages[`/x/${SOURCES[0].dataset}/`] = { type: 'application/json', body: JSON.stringify({ resources: [{ title: 'ps-libreacces-personne-activite.txt', url: `${at}/sante.txt`, last_modified: '2026' }] }) };
   pages['/diag.csv'] = { type: 'text/csv', body: diag };
   pages['/sante.txt'] = { type: 'text/plain', headers: { 'content-encoding': 'gzip' }, body: gzipSync(sante) };
-  const d = new Directories({ base: `${at}/x`, cache, agent: 'test', wait: 1, log: { error() {} } });
+  const d = new Directories({ base: `${at}/x`, cache, agent: 'test', wait: 1, log: { error() {} }, sources: SOURCES.slice(0, 2) });
   const { rows, late } = await d.contacts({ postcodes: new Set(['35400']) });
   assert.equal(late, false);
   assert.deepEqual(rows.map((r) => r.email).sort(), ['helene@diag.fr', 'zoe@exercice.fr']);

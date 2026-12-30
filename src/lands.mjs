@@ -97,9 +97,16 @@ for (const c of list('GG JE IM GI')) POST[c] = POST.GB;
 export const postal = (country) => POST[country] ?? '';
 
 /** Formes de société : sans elles, le nom reste entier. Celles qui sont aussi des mots (« Spa », « Zoo », « As ») n'y sont pas. */
-export const SHAPES = list('gmbh ohg gesmbh ltd llc bvba vof cvba srls lda ltda unipessoal oy oyj uab spol nyrt zrt jdoo asbl vzw sagl sarl sprl ltee');
+export const SHAPES = list('gmbh ohg gesmbh ltd llc bvba vof cvba srls lda ltda unipessoal oy oyj uab spol nyrt zrt jdoo asbl vzw sagl sarl sprl ltee aktiebolag osauhing');
 /** Aussi des initiales ou de vrais noms (« KG Coiffure », « CIC ») : formes seulement en fin de nom. */
 export const TAILS = new Set(list('limited limitee ag kg ug mbh gbr plc llp cic inc bv nv srl slu sll aps ehf sro kft doo ood eood'));
+/** Formes de deux ou trois lettres, ailleurs de simples initiales (« Carrosserie MB ») : seulement dans leur pays. */
+export const LOCAL = { SE: 'ab hb kb', FI: 'ab kb', AX: 'ab kb', NO: 'as asa', DK: 'as', EE: 'ou as', LV: 'sia as', LT: 'mb', HU: 'bt', CZ: 'as', SK: 'as' };
+const POINTS = { ES: 'sl sc', AD: 'sl', PL: 'sc', BE: 'bv nv sc', NL: 'bv nv', HR: 'dd', SI: 'dd', BA: 'dd' }; // celles-ci, seulement avec des points
+/** Les mêmes, écrites avec des points : « s.r.o. », « Sp. z o.o. », « A/S ». Les secondes, en tête du nom, seraient des initiales. */
+const dotted = (l) => list(l).map((x) => [...x].join('\\. ?')).join('|');
+const points = new Map();
+export const dots = (country = '') => points.get(country) ?? points.set(country, new RegExp(`(?<![\\p{L}\\p{N}./])(?:${dotted('sarl sasu sas eurl snc sci scp sa')}|(?<!^\\s*)(?:sp\\.? ?z ?o\\. ?o|spol\\. ?s ?r\\. ?o|sp\\. ?k|[ai]/s|${dotted(`jdoo srl sro doo spa slu ${LOCAL[country] ?? ''} ${POINTS[country] ?? ''}`)}))\\.?(?!\\.?[\\p{L}\\p{N}]|/)`, 'giu')).get(country);
 
 /** Mots courants qu'un commerce de ces pays ajoute à son nom : ils ne le distinguent pas de ses confrères. */
 export const COMMONPLACE = list(`restaurant ristorante restaurante restaurang ravintola restauracja restaurace restauracia etterem trattoria osteria pizzeria pizza gasthaus gasthof gaststatte wirtshaus kneipe taverna taverne bistro brasserie grill imbiss kebab sushi burger tapas cafe caffe cafeteria kaffee koffie coffee kavarna kawiarnia kahvila kohvik bar pub inn tavern lounge
@@ -117,12 +124,12 @@ schule school scuola escuela escola academy akademie kindergarten creche nursery
 service services group gruppe groep gruppo grupo international solutions consulting beratung online web shop official offiziell the der die das den dem und and van het een il lo gli una uno e di della delle del dei la los las el un una y en os as do dos da das i og och ja`);
 
 const MAILBOX = list(`gmail googlemail orange wanadoo free sfr laposte hotmail outlook live msn yahoo ymail icloud me mac bbox neuf numericable aol gmx protonmail proton pm zoho mail
-bluewin sunrise hispeed bluemail ticino gmx skynet telenet scarlet proximus belgacom voo pandora tvcablenet pt internet vo web t-online freenet arcor online vodafone vodafonemail kabelmail unitymedia netcologne ewetel osnanet versanet aon chello a1 inode utanet
+bluewin sunrise hispeed bluemail ticino hin svmed-hin gmx skynet telenet scarlet proximus belgacom voo pandora tvcablenet pt internet vo web t-online freenet arcor online vodafone vodafonemail kabelmail unitymedia netcologne ewetel osnanet versanet aon chello a1 inode utanet
 ziggo kpnmail kpnplanet xs4all hetnet planet home casema upcmail quicknet zonnet solcon caiway btinternet btconnect btopenworld sky talktalk virginmedia ntlworld blueyonder tiscali plusnet eircom iol libero virgilio alice tin inwind iol fastwebnet tim telefonica terra ono sapo netcabo clix
 seznam centrum email volny atlas azet zoznam post wp o2 onet interia op poczta gazeta vp freemail citromail t-email abv dir otenet hol forthnet siol net inet kolumbus elisa welho telia bredband comhem spray online broadpark frisurf tdcadsl inbox apollo one takas mail hot
 videotron bell sympatico rogers shaw telus cogeco eastlink sasktel mts ns nbnet nb nl cgocable globetrotter`);
 // « net », « email », « web » ou « online » sont aussi des noms de sociétés : seulement avec la fin connue.
-const NARROW = { web: 'de', online: '(?:de|no)', net: 'hr', email: 'cz', post: 'sk', mail: '(?:com|ee|bg|de)', home: 'nl', planet: 'nl', op: 'pl', wp: 'pl', vp: 'pl', o2: '(?:pl|co\\.uk)', me: 'com', mac: 'com', pt: 'lu', internet: 'lu', vo: 'lu', a1: 'net', tim: 'it', alice: 'it', tin: 'it', iol: '(?:it|ie)', sky: 'com', hot: 'ee', dir: 'bg', one: 'lt', takas: 'lt', atlas: 'cz', terra: 'es', ono: 'com', hol: 'gr', bell: 'net', ns: 'sympatico\\.ca', nb: 'sympatico\\.ca', nl: 'rogers\\.com', mts: 'net', free: 'fr', orange: '(?:fr|be|es|pl)', live: '[a-z.]+', pm: 'me', centrum: '(?:cz|sk)', gazeta: 'pl', apollo: 'lv', spray: 'se', elisa: '(?:fi|com)', shaw: 'ca', telus: 'net', bluemail: 'ch', ticino: 'com', pandora: 'be', scarlet: 'be', voo: 'be', arcor: 'de', vodafone: '[a-z]{2}' };
+const NARROW = { web: 'de', online: '(?:de|no)', net: 'hr', email: 'cz', post: 'sk', mail: '(?:com|ee|bg|de)', home: 'nl', planet: 'nl', op: 'pl', wp: 'pl', vp: 'pl', o2: '(?:pl|co\\.uk)', me: 'com', mac: 'com', pt: 'lu', internet: 'lu', vo: 'lu', a1: 'net', tim: 'it', alice: 'it', tin: 'it', iol: '(?:it|ie)', sky: 'com', hot: 'ee', dir: 'bg', one: 'lt', takas: 'lt', atlas: 'cz', terra: 'es', ono: 'com', hol: 'gr', bell: 'net', ns: 'sympatico\\.ca', nb: 'sympatico\\.ca', nl: 'rogers\\.com', mts: 'net', free: 'fr', orange: '(?:fr|be|es|pl)', live: '[a-z.]+', pm: 'me', centrum: '(?:cz|sk)', gazeta: 'pl', apollo: 'lv', spray: 'se', elisa: '(?:fi|com)', shaw: 'ca', telus: 'net', bluemail: 'ch', ticino: 'com', hin: 'ch', 'svmed-hin': 'ch', pandora: 'be', scarlet: 'be', voo: 'be', arcor: 'de', vodafone: '[a-z]{2}' };
 export const FREE = new RegExp(`@(?:${[...new Set(MAILBOX)].map((m) => (NARROW[m] ? `${m}\\.${NARROW[m]}$` : `${m}\\.[a-z.]{2,6}$`)).join('|')})`);
 
 /** Liens des pages utiles, dans les langues d'Europe et du Canada. */

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { NONE } from '../src/contact.mjs';
 import { openDb } from '../src/db.mjs';
 import { lookups } from '../src/lookup.mjs';
-import { clues } from '../src/names.mjs';
+import { briefs, clues } from '../src/names.mjs';
 import { Searches } from '../src/search.mjs';
 import { matcher } from '../src/sources/directories.mjs';
 import { Tourism } from '../src/sources/labels.mjs';
@@ -52,6 +52,34 @@ test('noms de site à essayer : jamais un simple métier ou une ville', () => {
   assert.ok(l.includes('shabada-avocat.com') && l.includes('shabada-saintmalo.com') && l.includes('shabada.bzh'), l.join());
   assert.ok(l.length <= 14 && !l.some((h) => h.endsWith('.fr')), 'les .fr viennent de la liste officielle');
   assert.deepEqual(variants(row('b', { name: 'Restaurant Saint-Malo' }), 'FR'), []);
+});
+
+test('nom réduit à ses mots propres : jamais un métier, une ville ou un code postal', () => {
+  const list = (name, country = 'FR', more) => [...briefs(row('a', { name, ...more }), country).keys()];
+  assert.deepEqual(list('Boutique Rovalin Saint-Malo 35'), ['rovalin']);
+  assert.deepEqual(list('Ondine Karvelac'), ['ondine', 'ondinekarvelac', 'karvelac'], 'le nom de famille aussi');
+  assert.deepEqual(list('Les Volets de Karvelac'), ['volets', 'voletsdekarvelac', 'karvelac'], 'pas « volets de »');
+  assert.deepEqual(list('Restaurant de Saint-Malo'), []);
+  const swedish = { city: 'Göteborg', postcode: '411 01' };
+  assert.deepEqual(list('Zorvik Hotell AB', 'SE', swedish).slice(0, 1), ['zorvik']);
+  assert.ok(variants(row('b', { name: 'Zorvik Arkitekter', ...swedish }), 'SE').includes('zorvik.se'));
+  assert.ok(!variants(row('c', { name: 'Ondine Karvelac' }), 'FR').includes('karvelac.com'), 'en France, trop de sites lus pour rien');
+});
+
+test('site au nom réduit : le téléphone ou l’adresse complète, le nom et la ville ne suffisent pas', async (t) => {
+  const c = row('a', { name: 'Zorvik Arkitekter', address: 'Storgatan 3', city: 'Göteborg', postcode: '411 01', phones: ['+46310000001'] });
+  const from = async (html) => {
+    const s = await site(t, { '/': html });
+    return discover(c, { ...s.options, country: 'SE', known: async (h) => h === 'zorvik.se', origin: () => [s.url] });
+  };
+  assert.equal(await from('Zorvik, 411 01 Göteborg contact@cafe-ole.test'), null);
+  assert.deepEqual((await from('Zorvik 031-000 00 01 contact@cafe-ole.test')).emails, ['contact@cafe-ole.test']);
+});
+
+test('preuve : le numéro écrit dans la page, quand le lien en contient deux', () => {
+  const c = row('a', { name: 'Zoupla', address: '', postcode: '', phones: ['+33299000001'] });
+  assert.ok(proves(c, 'Tél. 02 99 00 00 01 • 06 00 00 00 02', ['02 99 00 00 01 • 06 00 00 00 02'], 'FR', 'zoupla.fr'));
+  assert.ok(!proves(c, 'Annuaire : 02 99 00 00 01', [], 'FR', '', true), 'pas sur une page qui n’est pas à son nom');
 });
 
 test('preuve par l’adresse complète : numéro, rue et code postal, sauf si le nom du site vient de la rue', () => {

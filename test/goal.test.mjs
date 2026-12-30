@@ -59,7 +59,7 @@ test('objectif : arrêt au bord, en zone trop dense ou quand une base ne répond
   assert.match(far.message.at(-1)[0], /^Objectif non atteint/);
   assert.equal((await make({ dense: 500 }).go(300, 200)).radius, 300);
   const down = await make({ overture: { search: async () => { throw new Error('en panne'); } } }).go(300, 200);
-  assert.deepEqual([down.radius, down.status, down.message.length], [300, 'fini', 2]);
+  assert.deepEqual([down.radius, down.status, down.message.length], [300, 'fini', 3]); // panne, objectif, nouvel essai
 });
 
 test('objectif : l’utilisateur l’arrête en cours de route, et un ajout à la main survit à l’élargissement', async () => {

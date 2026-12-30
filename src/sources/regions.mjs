@@ -90,11 +90,11 @@ export class Regions {
 
 /** Fiche complète d'une ligne régionale dont le commerce n'est connu d'aucune autre base. */
 export function entry(r, { lat, lon }) {
-  const [, postcode = ''] = r.address.match(/\b(\d{5})\b/) ?? [];
+  const postcode = r.postcode || (r.country && r.country !== 'FR' ? '' : (r.address.match(/\b(\d{5})\b/)?.[1] ?? ''));
   const c = {
-    key: `reg-${createHash('sha1').update(`${r.name}|${r.lat}|${r.lon}`).digest('hex').slice(0, 14)}`, sources: ['region'], siret: '', siren: '', name: r.name, legal: '', names: [r.name], naf: '', section: r.section, activity: r.activity,
-    address: r.address.split('\n')[0], postcode, city: '', lat: r.lat, lon: r.lon, distance: Math.round(distance(lat, lon, r.lat, r.lon)), headcount: '', created: '', ...NONE,
+    key: `reg-${createHash('sha1').update(`${r.name}|${r.lat}|${r.lon}`).digest('hex').slice(0, 14)}`, sources: ['region'], siret: '', siren: '', name: r.name, legal: '', names: [r.name], naf: r.naf ?? '', section: r.section, activity: r.activity,
+    address: r.address.split('\n')[0], postcode, city: r.city ?? '', lat: r.lat, lon: r.lon, distance: Math.round(distance(lat, lon, r.lat, r.lon)), headcount: '', created: '', ...NONE,
   };
-  add(c, { phones: r.phones, emails: r.emails, urls: [r.website] }, 'FR');
+  add(c, { phones: r.phones, emails: r.emails, urls: [r.website] }, r.country ?? 'FR');
   return c;
 }

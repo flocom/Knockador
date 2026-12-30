@@ -60,7 +60,9 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
    sites en JavaScript et les façons courantes d'écrire une adresse dans le code. Si aucun site n'est connu, il en cherche un
    et ne le garde que si le téléphone, le SIREN ou l'adresse correspond. Il essaie aussi ses autres noms, comme celui du
    lien de sa page Facebook. Si le site connu ne montre aucun e-mail, il regarde ceux qu'il cite et en cherche un meilleur. La liste est utilisable pendant ce temps.
-4. En France, les sites des mairies et des offices de tourisme voisins, qui ont souvent une page par commerce, et les données
+   Si une base ne répond pas, la recherche repart toute seule un peu plus tard.
+4. En France, les sites des mairies et des offices de tourisme voisins, qui ont souvent une page par commerce ou un
+   annuaire des commerçants et des associations, et les données
    touristiques publiées par les Pays de la Loire, le Pas-de-Calais, l'Île-de-France, le Centre-Val de Loire et Issy-les-Moulineaux.
    La Base nationale des commerces ouverte, interrogée par SIREN et par téléphone, complète aussi les sites et les e-mails,
    dans la même ville seulement.
@@ -73,11 +75,12 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
 
 8. En Europe, au Royaume-Uni et au Canada, Knockador reconnaît les téléphones, codes postaux et adresses à la façon de chaque pays,
    lit les pages de contact et mentions légales dans la langue du pays (Impressum, Contatti, Yhteystiedot…) et les sites des mairies
-   et offices de tourisme voisins. Des données officielles ajoutent des e-mails en Norvège, à Genève et en Suisse orientale, en Flandre,
-   au Luxembourg, au Québec, au Portugal, en Ombrie, en Lombardie, au Pays basque, dans la région de Valence, en Pologne et en Lettonie.
+   et offices de tourisme voisins. Des données officielles ajoutent des e-mails en Norvège, en Suisse, en Flandre,
+   au Luxembourg, au Québec, en Ontario, en Colombie-Britannique, au Portugal, en Ombrie, en Lombardie, dans les Pouilles, au Pays basque,
+   en Castille-et-León, dans la région de Valence, en Irlande, à Vienne, en Pologne et en Lettonie, et ajoutent des entreprises absentes des cartes.
 
-Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours, sauf demande, et ne lit pas les sites des grandes enseignes,
-dont les contacts ne sont pas ceux du commerce local.
+Il respecte les fichiers `robots.txt` et ne relit pas un même site avant 30 jours, sauf demande. Sur le site d'une grande enseigne,
+il ne lit que la page de chaque magasin, et ne garde que l'adresse de ce magasin : celle du siège n'est pas celle du commerce local.
 
 ## Installation
 
@@ -168,6 +171,18 @@ npm start
 labels [Tourisme et Handicap](https://www.data.gouv.fr/datasets/etablissements-labellises-tourisme-et-handicap) et
 [Destination d'excellence](https://www.data.gouv.fr/datasets/label-destination-dexcellence),
 [commerces de Cap Atlantique](https://www.data.gouv.fr/datasets/liste-des-commerces-presents-sur-le-territoire-de-cap-atlantique-non-exhaustif),
+établissements [Qualité Tourisme](https://www.data.gouv.fr/datasets/etablissements-labellises-qualite-tourisme),
+[lieux culturels](https://www.data.gouv.fr/datasets/base-des-lieux-culturels-ouverts),
+[tiers-lieux](https://www.data.gouv.fr/datasets/recensement-des-tiers-lieux-en-france-2023),
+[écoles de danse](https://www.data.gouv.fr/datasets/annuaire-des-ecoles-de-danse-en-france),
+[opérateurs funéraires](https://www.data.gouv.fr/datasets/6867d3be1c287bc7c192ce4d/),
+[auto-écoles d'Île-de-France](https://www.data.gouv.fr/datasets/auto-ecoles-partenaires-du-cheque-permis-de-conduire), garages Delko,
+Métropole de Lyon, [Mobilis](https://www.data.gouv.fr/datasets/annuaire-mobilis-acteurs-du-livre-et-de-la-lecture-en-pays-de-la-loire) (CC0),
+associations de [Nantes](https://www.data.gouv.fr/datasets/liste-des-associations-evoluant-a-nantes-metropole),
+d'[Orléans](https://www.data.gouv.fr/datasets/annuaire-des-associations-orleans),
+d'[Angers](https://www.data.gouv.fr/datasets/annuaire-des-associations-angers) (ODbL) et de
+[Lorient](https://www.data.gouv.fr/datasets/annuaire-local-des-associations-ville-de-lorient),
+[clubs sportifs d'Occitanie](https://www.data.gouv.fr/datasets/annuaire-des-clubs-sportifs-inscrits-sur-le-portail-sport-de-la-region-occitanie),
 [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) et
 [noms de domaine en .fr](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) (Licence Ouverte),
 [Base nationale des commerces ouverte](https://opendata.koumoul.com/datasets/skhn9yvc0np-8k7n3u9jdng8), Koumoul, d'après
@@ -183,11 +198,17 @@ d'[Île-de-France](https://data.iledefrance.fr/) (Licence Ouverte), du [Centre-V
 registre [Enhetsregisteret](https://data.brreg.no/enhetsregisteret/api/docs/index.html) de Norvège (NLOD),
 [répertoire des entreprises de Genève](https://sitg.ge.ch/jeudonnees/reg-entreprise-etablissement), Données SITG (accès libre avec mention),
 [tourisme de Suisse orientale](https://opendata.ost.contentdesk.io/) (CC0, CC BY),
+hébergements suisses de [discover.swiss](https://discover.swiss/) par l'[Open Data Hub](https://opendatahub.com/) (CC BY, CC0),
+[tourisme du Québec](https://www.donneesquebec.ca/), SIT Québec (CC BY 4.0),
+[Kitchener](https://open-kitchenergis.opendata.arcgis.com/), [Port Moody](https://www.portmoody.ca/opendatatou) et
+[Colombie-Britannique](https://openmaps.gov.bc.ca/) (licence de gouvernement ouvert de chaque éditeur),
+médecins d'[Irlande](https://www.hse.ie/) et pharmacies de [Vienne](https://data.wien.gv.at/) (CC BY 4.0),
 [base touristique du Luxembourg](https://data.public.lu/fr/datasets/base-de-donnees-nationale-des-attractions-touristiques-national-database-of-tourism-attractions/) (CC BY),
 [hébergements de Flandre](https://toerismevlaanderen.be/nl/cijfers/open-data), Toerisme Vlaanderen (utilisables sans inscription),
 [Régie du bâtiment du Québec](https://www.donneesquebec.ca/recherche/dataset/licencesactives) (CC BY 4.0),
 [Turismo de Portugal](https://geo.turismodeportugal.pt/) (CC BY 4.0), [Ombrie](https://dati.regione.umbria.it/) (CC BY),
-[Lombardie](https://www.dati.lombardia.it/) (CC0), [Euskadi](https://opendata.euskadi.eus/) (CC BY 4.0),
+[Lombardie](https://www.dati.lombardia.it/) (CC0, CC BY, IODL 2.0), [Pouilles](https://www.dati.puglia.it/) (CC BY 4.0),
+[Castille-et-León](https://datosabiertos.jcyl.es/), Junta de Castilla y León (CC BY 4.0), [Euskadi](https://opendata.euskadi.eus/) (CC BY 4.0),
 [Generalitat Valenciana](https://dadesobertes.gva.es/) (CC BY), pharmacies de [Pologne](https://dane.gov.pl/pl/dataset/1925) (CC BY 4.0) et de
 [Lettonie](https://dati.zva.gov.lv/) (données ouvertes),
 [Leaflet](https://leafletjs.com/) (BSD-2).

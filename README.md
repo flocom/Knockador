@@ -92,7 +92,9 @@ flowchart LR
    number or address matches. It tries the business's other names too, such as the name in its Facebook page link. When the
    known website shows no email, it checks the sites it links to and looks for a better one. In France, it also compares each name with the list of all .fr domain names, and looks up the company number and phone number in an
    open database of French shops, which may list its website or email. In Europe and Canada, it looks for the
-   business on the websites of nearby town halls and tourist offices. You can already use the list while this runs.
+   business on the websites of nearby town halls and tourist offices, including the shop and association directories they
+   publish. For a chain, it reads each shop's own page and keeps the address written next to that shop's phone number. You can
+   already use the list while this runs. When a source does not answer, the search runs again by itself a little later.
 3. **It looks in the past.** Many websites replaced their email with a form, or no longer respond. Knockador finds the address
    they used to publish in the Common Crawl web archives and in Foursquare's open data, and keeps it only if its domain still
    receives mail. It takes only addresses of a service (contact@…) or made of the business's own name, and never uses the archives of a
@@ -195,8 +197,8 @@ No. Every source is free and works without a key. You only pay for your own serv
 All of them, through Overture Maps and OpenStreetMap. In Europe, the United Kingdom and Canada, Knockador also knows the local
 way of writing phone numbers, postcodes and addresses, reads contact and legal pages in the local language (Impressum, Contatti,
 Yhteystiedot…), and looks at the websites of nearby town halls and tourist offices. Official open data adds emails in France,
-Norway, Geneva and eastern Switzerland, Flanders, Luxembourg, Québec, Portugal, Umbria, Lombardy, the Basque Country, the
-Valencian Community, Poland and Latvia. Coverage depends on how well the area is described in the open databases.
+Norway, Switzerland, Flanders, Luxembourg, Québec, Ontario, British Columbia, Portugal, Umbria, Lombardy, Puglia, the Basque
+Country, Castile and León, the Valencian Community, Ireland, Vienna, Poland and Latvia, and adds businesses missing from the maps. Coverage depends on how well the area is described in the open databases.
 
 ### Where do the phone numbers and emails come from?
 
@@ -275,6 +277,9 @@ and every installation picks it up.
 | [Classified accommodation, Atout France](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/) | Hotel and campsite websites in France | Licence Ouverte |
 | [Tourisme et Handicap](https://www.data.gouv.fr/datasets/etablissements-labellises-tourisme-et-handicap) and [Destination d'excellence](https://www.data.gouv.fr/datasets/label-destination-dexcellence) labels | Emails of tourism businesses in France | Licence Ouverte, as stated on the [ministry's portal](https://data.economie.gouv.fr/) |
 | [Shops of Cap Atlantique](https://www.data.gouv.fr/datasets/liste-des-commerces-presents-sur-le-territoire-de-cap-atlantique-non-exhaustif) | Shops around La Baule and Guérande | Licence Ouverte |
+| [Qualité Tourisme establishments](https://www.data.gouv.fr/datasets/etablissements-labellises-qualite-tourisme), [cultural venues](https://www.data.gouv.fr/datasets/base-des-lieux-culturels-ouverts), [shared workspaces](https://www.data.gouv.fr/datasets/recensement-des-tiers-lieux-en-france-2023), [dance schools](https://www.data.gouv.fr/datasets/annuaire-des-ecoles-de-danse-en-france) | Campsites, hotels, wine cellars, museums, cinemas, coworking spaces and schools in France | Licence Ouverte |
+| [Licensed funeral directors](https://www.data.gouv.fr/datasets/6867d3be1c287bc7c192ce4d/), Ministry of the Interior | Contacts of funeral businesses in France | Public data |
+| Local lists on data.gouv.fr: [driving schools in Île-de-France](https://www.data.gouv.fr/datasets/auto-ecoles-partenaires-du-cheque-permis-de-conduire), [Mobilis](https://www.data.gouv.fr/datasets/annuaire-mobilis-acteurs-du-livre-et-de-la-lecture-en-pays-de-la-loire), Delko garages, Métropole de Lyon, associations of [Nantes](https://www.data.gouv.fr/datasets/liste-des-associations-evoluant-a-nantes-metropole), [Orléans](https://www.data.gouv.fr/datasets/annuaire-des-associations-orleans), [Angers](https://www.data.gouv.fr/datasets/annuaire-des-associations-angers) and [Lorient](https://www.data.gouv.fr/datasets/annuaire-local-des-associations-ville-de-lorient), [sports clubs in Occitanie](https://www.data.gouv.fr/datasets/annuaire-des-clubs-sportifs-inscrits-sur-le-portail-sport-de-la-region-occitanie) | Contacts of these businesses and associations | Licence Ouverte, CC0, ODbL (Angers) |
 | [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) | Websites of places open to the public in France | Licence Ouverte |
 | [Base Nationale des Commerces Ouverte](https://opendata.koumoul.com/datasets/skhn9yvc0np-8k7n3u9jdng8), Koumoul, from © OpenStreetMap contributors | Websites and emails of businesses with the same company number or phone number, in the same town | ODbL, ODC-By |
 | [Pays de la Loire tourism data](https://data.paysdelaloire.fr/), e-SPRIT | Restaurants, activities and accommodation in this region | ODbL |
@@ -287,7 +292,13 @@ and every installation picks it up.
 | [Lodging register, Toerisme Vlaanderen](https://toerismevlaanderen.be/nl/cijfers/open-data) | Hotels, B&Bs and campsites in Flanders | Open data, usable without registration |
 | [Licensed contractors, Régie du bâtiment du Québec](https://www.donneesquebec.ca/recherche/dataset/licencesactives) | Construction companies in Québec | CC BY 4.0 |
 | [Turismo de Portugal](https://geo.turismodeportugal.pt/) | Accommodation and activities in Portugal | CC BY 4.0 |
-| [Regione Umbria](https://dati.regione.umbria.it/), [Regione Lombardia](https://www.dati.lombardia.it/) | Accommodation in Umbria, farm stays in Lombardy | CC BY, CC0 |
+| [discover.swiss](https://discover.swiss/), through the [Open Data Hub](https://opendatahub.com/) | Accommodation in all of Switzerland | CC BY, CC0 |
+| [Québec tourism data](https://www.donneesquebec.ca/), SIT Québec | Restaurants, hotels, campsites, culture and leisure in Québec | CC BY 4.0 |
+| [Kitchener](https://open-kitchenergis.opendata.arcgis.com/), [Port Moody](https://www.portmoody.ca/opendatatou) and [British Columbia](https://openmaps.gov.bc.ca/) lists | Business directories, pharmacies and Indigenous businesses | Contains information licensed under the Open Government Licence of each publisher |
+| [Junta de Castilla y León](https://datosabiertos.jcyl.es/) | Bars, restaurants, accommodation and travel agencies | CC BY 4.0 |
+| [Pugliapromozione](https://www.dati.puglia.it/) | Hotels, restaurants, travel agencies and beaches in Puglia | CC BY 4.0 |
+| [Health Service Executive](https://www.hse.ie/), [Stadt Wien](https://data.wien.gv.at/) | Family doctors in Ireland, pharmacies in Vienna | CC BY 4.0 |
+| [Regione Umbria](https://dati.regione.umbria.it/), [Regione Lombardia](https://www.dati.lombardia.it/) | Accommodation in Umbria; farm stays, nurseries, care homes and training centres in Lombardy | CC BY, CC0, IODL 2.0 |
 | [Open Data Euskadi](https://opendata.euskadi.eus/), [Generalitat Valenciana](https://dadesobertes.gva.es/) | Restaurants, accommodation and travel agencies | CC BY 4.0, CC BY |
 | [Pharmacies in Poland](https://dane.gov.pl/pl/dataset/1925), [pharmacies in Latvia](https://dati.zva.gov.lv/) | Contacts of pharmacies | CC BY 4.0, public open data |
 | [.fr domain names, Afnic](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) | Finding company websites in France | Licence Ouverte |

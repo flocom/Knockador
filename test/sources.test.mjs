@@ -131,6 +131,36 @@ test('recherche : une source en panne laisse les autres, toutes en panne gardent
   assert.equal(s.companies(id).length, 1);
 });
 
+test('contacts : deux commerces chez le même hébergeur, la page de l’un a disparu', async () => {
+  const web = { ...silent, visit: async (u) => (await new Promise((r) => setTimeout(r, u.endsWith('/zou') ? 0 : 40)), { emails: [], phones: [], urls: [], form: '', deep: 99, dead: u.endsWith('/zou') }), gone: async () => false, discover: async () => null };
+  const s = new Searches({ db: openDb(':memory:'), log: quiet, web, pause: 0, osm: source(['zou', 'kiro', 'mol'].map((n, i) => row(n, { siret: '', lat: 10 + i / 100, website: `https://pages-zorvel.test/boutique/${n}` })), [], 'osm'), overture: source([]) });
+  const { id } = s.create(place('CA'));
+  await until(() => s.idle);
+  assert.equal(s.get(id).status, 'fini');
+  assert.deepEqual(s.companies(id).map((c) => !!c.website).sort(), [false, true, true]);
+});
+
+test('recherche : une base muette est redemandée toute seule, trois fois au plus', async () => {
+  let calls = 0;
+  const lame = { search: async () => { if (++calls < 3) throw new Error('HTTP 504'); return { companies: [] }; } };
+  const s = new Searches({ db: openDb(':memory:'), log: quiet, web: silent, waits: [0.001, 0.001, 0.001], registry: source([row('1')]), osm: lame, overture: source([]) });
+  const { id } = s.create(place('FR'));
+  await until(() => s.idle && calls === 1);
+  assert.match(notes('fr', s.get(id).message), /^Sans réponse : OpenStreetMap\. .*Nouvel essai automatique/);
+  assert.equal(s.get(id).later, true);
+  await until(() => s.idle && calls === 3);
+  assert.equal(s.get(id).later, false); // tout a répondu : plus d'essai
+  assert.doesNotMatch(notes('fr', s.get(id).message), /essai|Actualisez/);
+  s.osm = { search: async () => { calls++; throw new Error('HTTP 504'); } };
+  s.again(id);
+  await until(() => s.idle && calls === 7);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(calls, 7); // la demande et ses trois essais
+  assert.match(notes('fr', s.get(id).message), /Actualisez plus tard/);
+  s.remove(id);
+  s.stop();
+});
+
 test('contacts : sites visités une seule fois, enseignes nationales évitées, site disparu signalé', async () => {
   const seen = [];
   const chain = Array.from({ length: 6 }, (_, i) => row(`c${i}`, { siret: '', website: `https://banque.fr/${i}` }));

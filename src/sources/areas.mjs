@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { csvRows } from '../../public/importer.js';
 import { email, phone } from '../contact.mjs';
 import { distance } from '../geo.mjs';
 import { getJson } from '../net.mjs';
+import { OFFICIAL, noga, number, table } from './official.mjs';
 import { ROLE } from '../web.mjs';
 
 const LIFE = 30 * 24 * 3600_000;
@@ -15,19 +15,13 @@ const PEC = /@(.*\.)?(pec|legalmail|postacert|arubapec|pecagricoltura|cert)\./i;
 const MANY = 4; // une adresse sur autant de lieux est celle d'un office ou d'une fiduciaire
 const LUX = 'https://data.public.lu/api/1/datasets/base-de-donnees-nationale-des-attractions-touristiques-national-database-of-tourism-attractions/';
 
-const number = (s) => Number(String(s ?? '').replace(',', '.'));
-const table = (text, separator) => {
-  const [head, ...rows] = csvRows(text.replace(/^\uFEFF/, ''), separator);
-  return rows.map((l) => Object.fromEntries(head.map((t, i) => [t.trim(), (l[i] ?? '').trim()])));
-};
-
 /** Milieu d'un point ou d'un contour. */
 const center = (g) => {
   const all = g.rings?.[0] ?? g.points;
   return all?.length ? [0, 1].map((i) => all.reduce((sum, p) => sum + p[i], 0) / all.length) : [g.x, g.y];
 };
 
-/** Lignes communes : { name, address, lat, lon, phones, emails, website }. */
+/** Lignes communes : { name, address, lat, lon, phones, emails, website }, et de quoi faire une fiche quand l'activité est connue. */
 export const AREAS = [
   {
     // Répertoire des entreprises du canton de Genève (Système d'information du territoire à Genève), accès libre avec mention de la source.
@@ -37,11 +31,11 @@ export const AREAS = [
       for (let from = 0; from < 40_000; ) {
         const query = new URLSearchParams({
           where: 'EMAIL IS NOT NULL', geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', outSR: '4326', distance: String(reach), units: 'esriSRUnit_Meter', orderByFields: 'OBJECTID',
-          outFields: 'NOM,RAISON_SOCIALE,ADRESSE,EMAIL,TEL_PRINCIPAL,SITE_INTERNET', resultOffset: String(from), resultRecordCount: '4000', f: 'json',
+          outFields: 'NOM,RAISON_SOCIALE,ADRESSE,PHYS_NPA,PHYS_LOCALITE,CODE_NOGA,BRANCHE,STATUT_REG,EMAIL,TEL_PRINCIPAL,SITE_INTERNET', resultOffset: String(from), resultRecordCount: '4000', f: 'json',
         });
         const d = await json(`https://vector.sitg.ge.ch/arcgis/rest/services/REG_ENTREPRISE_ETABLISSEMENT/FeatureServer/0/query?${query}`);
         if (d.error) throw new Error(d.error.message ?? 'réponse illisible');
-        for (const { attributes: a, geometry: g } of d.features ?? []) if (g) out.push({ name: a.NOM || a.RAISON_SOCIALE, address: a.ADRESSE, lat: g.y, lon: g.x, tel: [a.TEL_PRINCIPAL], mail: a.EMAIL, website: a.SITE_INTERNET });
+        for (const { attributes: a, geometry: g } of d.features ?? []) if (g && !/radi|cess/i.test(a.STATUT_REG ?? '')) out.push({ name: a.NOM || a.RAISON_SOCIALE, address: a.ADRESSE, postcode: a.PHYS_NPA, city: a.PHYS_LOCALITE, ...noga(a.CODE_NOGA, a.BRANCHE), lat: g.y, lon: g.x, tel: [a.TEL_PRINCIPAL], mail: a.EMAIL, website: a.SITE_INTERNET });
         const n = d.features?.length ?? 0;
         if (!n || (n < 4000 && !d.exceededTransferLimit)) break;
         from += n;
@@ -55,7 +49,7 @@ export const AREAS = [
     load: async ({ json }) => {
       const lists = [await json('https://opendata.ost.contentdesk.io/api/FoodEstablishment.json'), await json('https://opendata.ost.contentdesk.io/api/LodgingBusiness.json')];
       if (!lists.every(Array.isArray)) throw new Error('réponse illisible');
-      return lists.flat().filter((x) => /^(CC0|CC BY)$/.test(x.license)).map((x) => ({ name: x.name?.de ?? x.name?.fr ?? x.name?.en, address: x.address?.streetAddress, lat: x.geo?.latitude, lon: x.geo?.longitude, tel: [x.address?.telephone], mail: x.address?.email, website: x.address?.url }));
+      return lists.flatMap((l, i) => l.map((x) => ({ ...x, kind: ['I', i ? 'Hébergement' : 'Restaurant'] }))).filter((x) => /^(CC0|CC BY)$/.test(x.license)).map((x) => ({ kind: x.kind, postcode: x.address?.postalCode, city: x.address?.addressLocality, name: x.name?.de ?? x.name?.fr ?? x.name?.en, address: x.address?.streetAddress, lat: x.geo?.latitude, lon: x.geo?.longitude, tel: [x.address?.telephone], mail: x.address?.email, website: x.address?.url }));
     },
   },
   {
@@ -83,7 +77,7 @@ export const AREAS = [
       const url = (await text(`${home}/datasets`)).match(/href="(\/files\/[\w-]+\/download\?name=public\.csv)"/)?.[1];
       if (!url) throw new Error('fichier introuvable');
       return table(await text(home + url), ';').filter((r) => /hotel|b&b|bed|camping|youth/i.test(r.discriminator))
-        .map((r) => ({ name: r.name, address: [r.street, r.house_number].filter(Boolean).join(' '), lat: r.lat, lon: r.long, tel: [r.phone1, r.phone2], mail: r.email, website: r.website }));
+        .map((r) => ({ kind: ['I', 'Hébergement'], name: r.name, address: [r.street, r.house_number].filter(Boolean).join(' '), lat: r.lat, lon: r.long, tel: [r.phone1, r.phone2], mail: r.email, website: r.website }));
     },
   },
   {
@@ -116,12 +110,12 @@ export const AREAS = [
     // Hébergements d'Ombrie (Regione Umbria), CC BY.
     name: 'ombrie', country: 'IT', box: [11.85, 42.3, 13.3, 43.65],
     load: async ({ text }) => table(await text('https://dati.regione.umbria.it/dataset/fe851d0b-e735-482b-9828-de81c9818b4b/resource/062d7bd6-f9c6-424e-9003-0b7cb3744cab/download/dati_strutture_ricettive.csv'), ';')
-      .map((r) => ({ name: r.DENOMINAZIONE, address: r.INDIRIZZO, lat: number(r.COORDY), lon: number(r.COORDX), tel: [r.TELEFONO, r.TELEFONO2], mail: r.EMAIL, website: r.WEB })),
+      .map((r) => ({ kind: ['I', 'Hébergement'], name: r.DENOMINAZIONE, address: r.INDIRIZZO, lat: number(r.COORDY), lon: number(r.COORDX), tel: [r.TELEFONO, r.TELEFONO2], mail: r.EMAIL, website: r.WEB })),
   },
   {
     // Fermes-auberges de Lombardie (Regione Lombardia), CC0.
     name: 'lombardie', country: 'IT', box: [8.45, 44.65, 11.45, 46.65],
-    load: async ({ json }) => (await json('https://www.dati.lombardia.it/resource/t2jf-hcxi.json?$limit=10000')).map((r) => ({ name: r.nome_agriturismo, address: r.indirizzo_completo, lat: r.latitudine_wgs84, lon: r.longitudine_wgs84, tel: [r.tel_1], mail: r.email, website: r.sito })),
+    load: async ({ json }) => (await json('https://www.dati.lombardia.it/resource/t2jf-hcxi.json?$limit=10000')).map((r) => ({ kind: ['I', 'Hébergement'], name: r.nome_agriturismo, address: r.indirizzo_completo, lat: r.latitudine_wgs84, lon: r.longitudine_wgs84, tel: [r.tel_1], mail: r.email, website: r.sito })),
   },
   {
     // Restaurants et hébergements du Pays basque espagnol (Gobierno Vasco), CC BY 4.0.
@@ -130,9 +124,10 @@ export const AREAS = [
       const base = 'https://opendata.euskadi.eus/contenidos/ds_recursos_turisticos/';
       const lists = [await json(`${base}restaurantes_sidrerias_bodegas/opendata/restaurantes.geojson`), await json(`${base}alojamiento_de_euskadi/opendata/alojamientos.geojson`)];
       if (!lists.every((l) => Array.isArray(l.features))) throw new Error('réponse illisible');
-      return lists.flatMap((l) => l.features).map(({ properties: p, geometry: g }) => ({ name: p.documentname, address: '', lat: g?.coordinates?.[1], lon: g?.coordinates?.[0], tel: [], mail: p.tourismemail, website: p.web }));
+      return lists.flatMap((l, i) => l.features.map((f) => ({ ...f, kind: ['I', i ? 'Hébergement' : 'Restaurant'] }))).map(({ properties: p, geometry: g, kind }) => ({ kind, name: p.documentname, address: '', lat: g?.coordinates?.[1], lon: g?.coordinates?.[0], tel: [], mail: p.tourismemail, website: p.web }));
     },
   },
+  ...OFFICIAL,
 ];
 
 export class Areas {
@@ -147,6 +142,7 @@ export class Areas {
     const [y, x] = [reach / 111_000, reach / (111_000 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)))];
     const near = this.areas.filter(({ country: c, box: [x0, y0, x1, y1] }) => c === country && lon + x >= x0 && lon - x <= x1 && lat + y >= y0 && lat - y <= y1);
     let broken = false;
+    let late = false; // une grande liste se télécharge encore
     const lists = await Promise.all(near.map(async (a) => {
       let timer;
       let stop;
@@ -154,14 +150,15 @@ export class Areas {
         const work = a.live ? a.live({ lat, lon, reach, json: (u) => this.#json(u, signal) }).then((r) => this.#clean(r, a.country)) : this.#saved(a);
         work.catch(() => {});
         const rows = await Promise.race([work, new Promise((_, no) => {
-          timer = setTimeout(no, this.patience, new Error('trop lent, laissé de côté'));
+          timer = setTimeout(no, this.patience, Object.assign(new Error('trop lent, laissé de côté'), { late: !a.live }));
           stop = () => no(signal.reason);
           signal?.addEventListener('abort', stop, { once: true });
         })]);
         return rows.filter((r) => distance(lat, lon, r.lat, r.lon) <= reach);
       } catch (e) {
         signal?.throwIfAborted();
-        broken = true;
+        if (e.late) late = true;
+        else broken = true;
         this.log.error(`${a.name} : ${e.message}`); // une base en panne ne prive pas des autres
         return [];
       } finally {
@@ -169,7 +166,7 @@ export class Areas {
         signal?.removeEventListener('abort', stop);
       }
     }));
-    return Object.defineProperty(lists.flat(), 'broken', { value: broken });
+    return Object.defineProperties(lists.flat(), { broken: { value: broken }, late: { value: late } });
   }
 
   #json(url, signal) {
@@ -179,7 +176,7 @@ export class Areas {
   #clean(rows, country) {
     const out = rows.map((r) => {
       const mail = PEC.test(r.mail ?? '') ? '' : email(r.mail);
-      return { name: String(r.name ?? '').trim(), address: String(r.address ?? '').trim(), lat: Number(r.lat), lon: Number(r.lon), links: [], section: '', activity: '', phones: [...new Set((r.tel ?? []).map((t) => phone(t, country)).filter(Boolean))], emails: mail && !ROLE.test(mail) ? [mail] : [], website: String(r.website ?? '').trim() };
+      return { name: String(r.name ?? '').trim(), address: String(r.address ?? '').trim(), lat: Number(r.lat), lon: Number(r.lon), postcode: String(r.postcode ?? '').trim(), city: String(r.city ?? '').trim(), links: [], section: r.kind?.[0] ?? '', activity: r.kind?.[1] ?? '', naf: r.naf ?? '', country, phones: [...new Set((r.tel ?? []).map((t) => phone(t, country)).filter(Boolean))], emails: mail && !ROLE.test(mail) ? [mail] : [], website: String(r.website ?? '').trim() };
     }).filter((r) => r.name && r.lat && r.lon && (r.emails.length || r.website));
     const names = Map.groupBy(out.filter((r) => r.emails.length), (r) => r.emails[0]);
     for (const r of out) if (r.emails.length && new Set(names.get(r.emails[0]).map((o) => o.name.toLowerCase())).size >= MANY) r.emails = [];
@@ -188,7 +185,7 @@ export class Areas {
 
   /** Base téléchargée en entier, une fois par mois. Une panne laisse servir l'ancienne. */
   async #saved(a) {
-    const file = path.join(this.cache, `zone-1-${a.name}.gz`);
+    const file = path.join(this.cache, `zone-2-${a.name}.gz`);
     const read = () => JSON.parse(gunzipSync(fs.readFileSync(file)));
     if (Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) < LIFE) return read();
     if (!this.#loading.has(a.name)) {

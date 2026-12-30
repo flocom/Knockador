@@ -1,5 +1,5 @@
 // Noms d'entreprises et noms de domaine : lequel peut appartenir à l'autre ?
-import { COMMONPLACE, SHAPES, TAILS } from './lands.mjs';
+import { COMMONPLACE, LOCAL, SHAPES, TAILS, dots } from './lands.mjs';
 
 const LETTERS = { ß: 'ss', ø: 'o', æ: 'ae', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
 const [CYRILLIC, GREEK] = ['а a б b в v г g д d е e ж zh з z и i й y к k л l м m н n о o п p р r с s т t у u ф f х h ц ts ч ch ш sh щ sht ъ a ь  ю yu я ya ы y э e і i ї yi є ye ґ g ј j љ lj њ nj ћ c ђ d џ dz ѓ g ќ k ѕ dz', 'α a β v γ g δ d ε e ζ z η i θ th ι i κ k λ l μ m ν n ξ x ο o π p ρ r σ s ς s τ t υ y φ f χ ch ψ ps ω o'].map((t) => {
@@ -31,11 +31,17 @@ const GENERIC = new RegExp([...new Set([...TRADES.flatMap(([, s]) => s.split(' '
 
 const FRENCH = /^(FR|GP|MQ|GF|RE|YT|BL|MF|PM|)$/;
 const VAGUE = new Set([...COMMON, ...LINKS, ...TRADES.flatMap(([, s]) => s.split(' ')), ...COMMONPLACE]);
+/** Sans les formes écrites avec des points, sauf si le nom n'est que cela. */
+export const undot = (name, country = '') => {
+  const s = String(name ?? '').replace(dots(country), ' ');
+  return flat(s).length > 1 ? s : String(name ?? '');
+};
 /** Sans la forme de société qui termine le nom (« Müller Bau KG »), sauf si elle seule le distingue (« Coiffure KG »). */
 export const stem = (words, country = '') => {
   const least = FRENCH.test(country) ? 2 : 1; // « Banque CIC » n'est pas toute « Banque »
   const out = [...words];
-  while (out.length > least && (FRENCH.test(country) ? /^(inc|kg|mbh|gbr|sro|kft|doo|ood|eood|ehf)$/ : { test: (w) => TAILS.has(w) }).test(out.at(-1)) && !out.slice(0, -1).every((w) => VAGUE.has(w) || TAILS.has(w))) out.pop();
+  const tail = (w) => TAILS.has(w) || !!LOCAL[country]?.split(' ').includes(w);
+  while (out.length > least && (FRENCH.test(country) ? /^(inc|kg|mbh|gbr|sro|kft|doo|ood|eood|ehf)$/ : { test: tail }).test(out.at(-1)) && !out.slice(0, -1).every((w) => VAGUE.has(w) || tail(w))) out.pop();
   return out;
 };
 
@@ -72,7 +78,7 @@ export function cores(c, country = '') {
     if (s.length >= 4 && s.length <= 40 && s !== town && !out.has(s)) out.set(s, words);
   };
   for (const name of [c.name, c.legal, !c.unsure && c.aka].filter(Boolean)) {
-    const main = name.replace(/\(.*?\)/g, ' ');
+    const main = undot(name.replace(/\(.*?\)/g, ' '), country);
     for (const part of [main, ...(name.match(/\([^)]+\)/g) ?? []), ...main.split(/ [-–] |\||~/)]) {
       const words = stem(flat(part).split(' ').filter((w) => w && !FORMS.has(w) && !STATUS.has(w)), country);
       if (!words.length) continue;
@@ -82,6 +88,27 @@ export function cores(c, country = '') {
       put(bare);
       put(words.filter((w) => !LINKS.has(w)));
       if (words.length === 2 && !LINKS.has(words[0])) put([words[1], words[0]]); // « Dupont Marie » et « Marie Dupont »
+    }
+  }
+  return out;
+}
+
+/** Le nom réduit à ce qui le distingue : son premier mot (« Rovalin Arkitekter »), sans métier ni ville au bout, ses deux premiers mots, le dernier (un nom de famille). À prendre avec une preuve stricte. */
+export function briefs(c, country = '') {
+  const out = new Map();
+  const town = townOf(c).split(' ').filter(Boolean);
+  const usual = new Set([...plainWords(country), ...town, ...towns(c), String(c.postcode ?? '').slice(0, 2)]);
+  const put = (words) => words.join('').length > 4 && !explained(words.join(''), usual) && out.set(words.join(''), words);
+  for (const name of [c.name, c.aka].filter(Boolean)) {
+    for (const part of undot(name.replace(/\(.*?\)/g, ' '), country).split(/ [-–] |\||~|[:,]/)) {
+      const words = stem(flat(part).split(' ').filter((w) => w && !FORMS.has(w) && !STATUS.has(w)), country);
+      while (words.length > 1 && usual.has(words[0])) words.shift();
+      while (words.length > 1 && usual.has(words.at(-1))) words.pop();
+      if (!words.length) continue;
+      put(words.slice(0, 1));
+      put(words);
+      if (words.length > 2 && !LINKS.has(words[1])) put(words.slice(0, 2));
+      put(words.slice(-1));
     }
   }
   return out;

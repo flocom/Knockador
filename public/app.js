@@ -323,6 +323,7 @@ async function refresh() {
     }
   } finally {
     if (searches.some(busy)) poll = setTimeout(() => refresh().catch(() => (poll = setTimeout(refresh, 5000))), 1200);
+    else if (searches.some((x) => x.later)) poll = setTimeout(() => refresh().catch(() => (poll = setTimeout(refresh, 60_000))), 60_000); // un nouvel essai est prévu
   }
 }
 
