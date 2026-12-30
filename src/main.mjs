@@ -34,6 +34,8 @@ const { Overture } = await import('./sources/overture.mjs');
 const { Access, Bio, Hotels, Rge, Schools, Services, Tourism } = await import('./sources/labels.mjs');
 const { Foursquare } = await import('./sources/foursquare.mjs');
 const { Regions } = await import('./sources/regions.mjs');
+const { Areas } = await import('./sources/areas.mjs');
+const { Norway } = await import('./sources/registers.mjs');
 const { Banco } = await import('./sources/banco.mjs');
 const { Archive } = await import('./sources/archive.mjs');
 const { Directories } = await import('./sources/directories.mjs');
@@ -47,7 +49,7 @@ const { Updater } = await import('./update.mjs');
 const agent = env.KNOCKADOR_AGENT || `Knockador/${version} (+https://github.com/flocom/Knockador)`;
 const osm = new Osm({ agent });
 const searches = new Searches({
-  db, agent, undeliverable, registry: new Registry({ agent }), osm, services: new Services({ agent }), hotels: new Hotels({ agent }), access: new Access({ agent }), tourism: new Tourism({ agent }), regions: new Regions({ agent }), portals: new Portals({ osm, agent }),
+  db, agent, undeliverable, registry: new Registry({ agent }), osm, services: new Services({ agent }), hotels: new Hotels({ agent }), access: new Access({ agent }), tourism: new Tourism({ agent }), registers: { NO: new Norway({ agent }) }, areas: new Areas({ agent, cache: path.join(data, 'cache') }), regions: new Regions({ agent }), portals: new Portals({ osm, agent }),
   domains: new Domains({ agent, cache: path.join(data, 'cache') }),
   overture: new Overture({ agent, cache: path.join(data, 'cache') }), labels: [new Rge({ agent }), new Bio({ agent }), new Schools({ agent })],
   archive: new Archive({ agent, cache: path.join(data, 'cache') }),

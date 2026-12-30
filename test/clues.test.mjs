@@ -220,7 +220,7 @@ test('une boîte par ville : celle d’ici', () => {
   const c = row('a', { name: 'Agence Une', website: 'https://une.test/' });
   const list = ['rennes@une.test', 'saint-malo@une.test', 'contact@une.test'];
   assert.deepEqual(own(c, page({ emails: list })).emails, ['saint-malo@une.test', 'contact@une.test']);
-  assert.deepEqual(own({ ...c, city: 'Agen' }, page({ emails: ['agence.rennes@une.test', 'contact@une.test'] })).emails, ['agence.rennes@une.test', 'contact@une.test']);
+  assert.deepEqual(own({ ...c, city: 'Agen' }, page({ emails: ['agence.rennes@une.test', 'contact@une.test'] })).emails, ['contact@une.test'], '« Agen » n’est pas dans « agence », et cette boîte est celle de Rennes');
 });
 
 test('site proposé par une autre base : seulement après ceux au nom du commerce', async (t) => {

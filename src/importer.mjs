@@ -37,7 +37,7 @@ export function merge(base, rows, { lat, lon, radius, country }) {
   const names = new Map();
   for (const c of base) {
     c.names ??= [c.name, c.legal, c.aka].filter(Boolean);
-    names.set(c, c.names.map(words));
+    names.set(c, c.names.map((n) => words(n)));
     put(maps.siret, c.siret, c);
     for (const l of c.links) put(maps.profile, profile(l.url), c);
     for (const p of c.phones) put(maps.phone, p, c);

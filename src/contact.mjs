@@ -1,38 +1,16 @@
 // Téléphones, e-mails, sites et réseaux : mise au propre et mise en commun.
-const PREFIX = {
-  FR: '33', GP: '590', MQ: '596', GF: '594', RE: '262', YT: '262', BE: '32', CH: '41', LU: '352', MC: '377', CA: '1', US: '1', GB: '44', IE: '353', DE: '49', AT: '43',
-  ES: '34', PT: '351', IT: '39', NL: '31', DK: '45', SE: '46', NO: '47', FI: '358', PL: '48', MA: '212', TN: '216', DZ: '213', SN: '221', CI: '225', AU: '61', NZ: '64', TH: '66', AE: '971',
-};
-const KEEP_ZERO = new Set(['IT', 'CI']); // le zéro fait partie du numéro
-const NO_TRUNK = new Set(['CA', 'US', 'ES', 'PT', 'DK', 'NO', 'LU', 'MC', 'TN', 'PL', 'SN']);
+import { dial as phone } from './lands.mjs';
 
-/** Numéro international (+33299…), ou '' s'il est illisible. */
-export function phone(raw, country = '') {
-  let s = String(raw ?? '').replace(/\(0\)/g, '').replace(/(?:ext|poste|x)\.?\s*\d+$/i, '').trim();
-  const plus = /^\s*(\+|00)/.test(s);
-  s = s.replace(/\D/g, '');
-  if (plus) {
-    s = s.replace(/^00/, '').replace(/^(33|41|32|44)0(?=\d{8,})/, '$1');
-  } else {
-    const code = PREFIX[country];
-    if (!code) return '';
-    if (code === '1' && s.length === 11 && s[0] === '1') s = s.slice(1);
-    if (code === '1' && s.length !== 10) return '';
-    if (code === '33' && !/^0[1-9]\d{8}$/.test(s)) return '';
-    if (!NO_TRUNK.has(country) && !KEEP_ZERO.has(country)) s = s.replace(/^0/, '');
-    s = code + s;
-  }
-  if (s.startsWith('33') && !/^33[1-9]\d{8}$/.test(s)) return '';
-  return s.length >= 8 && s.length <= 15 && !/(\d)\1{7}/.test(s) ? `+${s}` : '';
-}
+export { phone };
 
 const EMAIL = /^[a-z0-9][a-z0-9._%+-]{0,63}@([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
-const FAKE = /^no-?spam@|@(.*\.)?(domaine?|ex|example|exemple|email|mail|mysite|monsite|votre-?(site|domaine)|yourdomain|sentry|wixpress|sentry-next|company|test|site|adresse|mondomaine|xxx+)\.[a-z]+$|^(utilisateur|user|username|votre[-._]?(nom|e-?mail|adresse)|your-?(name|email)|nom|prenom|name|email|exemple|example|john\.?doe|jane\.?doe|j(ean)?\.?dupont|f\.?dupont|(nom\.?prenom|prenom\.?nom)|(mon|ton|votre)-?(e?mail|adresse)|you|vous|xxx+)@|@(sentry\.io|.*\.wixpress\.com)$|\.(png|jpe?g|webp|svg|gif|avif|css|m?js|woff2?)$|^[0-9a-f]{24,}@/;
+const FAKE = /^no-?spam@|@(.*\.)?(domaine?|ex|example|exemple|email|mail|mysite|monsite|votre-?(site|domaine)|yourdomain|sentry|wixpress|sentry-next|company|test|site|adresse|mondomaine|xxx+)\.[a-z]+$|^(utilisateur|user|username|votre[-._]?(nom|e-?mail|adresse)|your-?(name|email)|nom|prenom|name|email|exemple|example|eksempel|beispiel|esempio|ejemplo|exempel|exemplo|voorbeeld|przyklad|priklad|john\.?doe|jane\.?doe|j(ean)?\.?dupont|f\.?dupont|(nom\.?prenom|prenom\.?nom)|(mon|ton|votre)-?(e?mail|adresse)|you|vous|xxx+)@|@(sentry\.io|.*\.wixpress\.com)$|\.(png|jpe?g|webp|svg|gif|avif|css|m?js|woff2?)$|^[0-9a-f]{24,}@/;
 
 const GLUED = /(@(?:gmail\.com|icloud\.com|(?:orange|wanadoo|free|sfr|laposte|hotmail|yahoo|outlook|live)\.fr))\.[a-z]+$/; // « nom@orange.fr.Un devis ? »
+const STUCK = /(@(?:[a-z0-9-]+\.)+(?:fr|com|net|org|eu|be|ch|lu))\.(?!(?:com|net|org)$)[a-z]{3,}$/; // « contact@exemple.fr.Plus d'infos »
 
 export function email(raw) {
-  const s = String(raw ?? '').trim().toLowerCase().replace(/^mailto:/, '').replace(/\?.*$/, '').replace(/^[.\-_]+|[.\-_]+$/g, '').replace(GLUED, '$1');
+  const s = String(raw ?? '').trim().toLowerCase().replace(/^mailto:/, '').replace(/\?.*$/, '').replace(/^[.\-_]+|[.\-_]+$/g, '').replace(GLUED, '$1').replace(STUCK, '$1');
   return EMAIL.test(s) && !FAKE.test(s) ? s : '';
 }
 

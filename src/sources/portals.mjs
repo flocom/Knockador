@@ -2,7 +2,7 @@
 import { email, link } from '../contact.mjs';
 import { distance } from '../geo.mjs';
 import { words } from '../merge.mjs';
-import { kin, townOf } from '../names.mjs';
+import { kin, towns } from '../names.mjs';
 import { sleep } from '../net.mjs';
 import { FREE, forbidden, limited, links, plain, proves, read, shown } from '../web.mjs';
 
@@ -102,11 +102,11 @@ export class Portals {
             const x = limited(() => shown(r.text));
             for (const e of x.emails) times.set(e, (times.get(e) ?? 0) + 1);
             if (limited(() => !proves(c, plain(r.text), x.phones, country))) continue;
-            const town = townOf(c).replace(/ /g, '');
+            const town = towns(c);
             // La page cite aussi l'éditeur ou le concepteur du portail : l'adresse doit ressembler au commerce, ou venir d'une messagerie courante.
             const site = c.website ? new URL(c.website).hostname : '';
-            const fits = (e) => FREE.test(e) || kin([c.name, c.aka ?? ''], e, town) || `.${site}`.endsWith(`.${e.split('@')[1]}`);
-            hits.push([c, x.emails.filter((e) => !origin.includes(e.split('@')[1]) && fits(e)), x.sites.filter((s) => !s.startsWith(origin) && kin([c.name, c.aka ?? ''], `x@${new URL(s).hostname}`, town)).slice(0, 1)]);
+            const fits = (e) => FREE.test(e) || kin([c.name, c.aka ?? ''], e, town, country) || `.${site}`.endsWith(`.${e.split('@')[1]}`);
+            hits.push([c, x.emails.filter((e) => !origin.includes(e.split('@')[1]) && fits(e)), x.sites.filter((s) => !s.startsWith(origin) && kin([c.name, c.aka ?? ''], `x@${new URL(s).hostname}`, town, country)).slice(0, 1)]);
             break;
           }
         }

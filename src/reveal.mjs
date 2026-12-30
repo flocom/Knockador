@@ -32,7 +32,8 @@ const base64 = (s, least = 5) => {
  * rendraient chaque recherche interminable, sans que l'arrêt forcé puisse agir.
  */
 export function tame(html) {
-  const parts = html.replace(/[a-z0-9+/=._%-]+/gi, (s) => (s.length < 1000 ? s : '')).split('>');
+  // « mailto:%20nom@… » : l'espace codé ne fait pas partie de l'adresse.
+  const parts = html.replace(/(mailto:)?(?:%20){1,9}(?=[a-z0-9._+-]{1,64}@)/gi, (_, m) => m ?? ' ').replace(/[a-z0-9+/=._%-]+/gi, (s) => (s.length < 1000 ? s : '')).split('>');
   const end = parts.length - 1;
   const text = parts.map((p, i) => {
     const first = p.indexOf('<');
@@ -86,7 +87,7 @@ export function reveal(html, decode) {
 
   const text = decode(strip(html, 'script|style|svg').replace(/<[^>]*>/g, ' '));
   // « info [at] exemple [point] fr », « info (arobase) exemple.fr »
-  each(/([a-z0-9][\w.+-]{0,63})\s*[[({<]\s*(?:at|arobase?|arrobas[ae]?|@|chez|a)\s*[\])}>]\s*([a-z0-9-]+(?:\s*(?:\.|[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>])\s*[a-z0-9-]+){1,3})/gi, (m) => `${m[1]}@${m[2].replace(/\s*[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>]\s*/gi, '.').replace(/\s/g, '')}`, text);
+  each(/(?<![a-z0-9])(?<![\u00c0-\u024f\u0370-\u04ff][a-z0-9._%+-]{0,63})([a-z0-9][\w.+-]{0,63})\s*[[({<]\s*(?:at|[äæ]t|arobase?|arroba|arrobas[ae]?|chiocciola|apenstaartje|snabel-?a|kr[øo]llalfa|zavin[áa][čc]|ma[łl]pa|kukac|παπ[άα]κι|@|chez|a)\s*[\])}>]\s*([a-z0-9-]+(?:\s*(?:\.|[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>])\s*[a-z0-9-]+){1,3})/gi, (m) => `${m[1]}@${m[2].replace(/\s*[[({<]\s*(?:dot|point|punkt|\.)\s*[\])}>]\s*/gi, '.').replace(/\s/g, '')}`, text);
   // Texte écrit à l'envers et retourné par le style
   if (/bidi-override|direction\s*:\s*rtl/i.test(html)) each(/[a-z]{2,24}\.[a-z0-9.-]+@[a-z0-9._+-]+/gi, (m) => [...m[0]].reverse().join(''), text);
   return out.filter((s) => s.includes('@') || /\[at\]/i.test(s)).map((s) => s.replace(/\s*\[at\]\s*/i, '@').replace(/\s*\[dot\]\s*/gi, '.').trim());

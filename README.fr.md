@@ -71,6 +71,11 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
 7. Les voisines : deux boutiques du même commerçant ou les avocats d'un même cabinet répondent souvent au même téléphone. Si une
    seule a un e-mail, l'autre le reçoit aussi, avec la mention « E-mail partagé avec », pour ne pas écrire deux fois à la même personne.
 
+8. En Europe, au Royaume-Uni et au Canada, Knockador reconnaît les téléphones, codes postaux et adresses à la façon de chaque pays,
+   lit les pages de contact et mentions légales dans la langue du pays (Impressum, Contatti, Yhteystiedot…) et les sites des mairies
+   et offices de tourisme voisins. Des données officielles ajoutent des e-mails en Norvège, à Genève et en Suisse orientale, en Flandre,
+   au Luxembourg, au Québec, au Portugal, en Ombrie, en Lombardie, au Pays basque, dans la région de Valence, en Pologne et en Lettonie.
+
 Il respecte les fichiers `robots.txt`, ne relit pas un même site avant 30 jours, sauf demande, et ne lit pas les sites des grandes enseignes,
 dont les contacts ne sont pas ceux du commerce local.
 
@@ -175,6 +180,16 @@ d'[Île-de-France](https://data.iledefrance.fr/) (Licence Ouverte), du [Centre-V
 [Source Cooperative](https://source.coop/fused/fsq-os-places), [Common Crawl](https://commoncrawl.org/terms-of-use) (voir ses conditions),
 [OpenStreetMap](https://www.openstreetmap.org/copyright) par Overpass, Photon et Nominatim (ODbL),
 [Géoplateforme de l'IGN](https://geoservices.ign.fr/documentation/services/services-geoplateforme/geocodage) (Licence Ouverte),
+registre [Enhetsregisteret](https://data.brreg.no/enhetsregisteret/api/docs/index.html) de Norvège (NLOD),
+[répertoire des entreprises de Genève](https://sitg.ge.ch/jeudonnees/reg-entreprise-etablissement), Données SITG (accès libre avec mention),
+[tourisme de Suisse orientale](https://opendata.ost.contentdesk.io/) (CC0, CC BY),
+[base touristique du Luxembourg](https://data.public.lu/fr/datasets/base-de-donnees-nationale-des-attractions-touristiques-national-database-of-tourism-attractions/) (CC BY),
+[hébergements de Flandre](https://toerismevlaanderen.be/nl/cijfers/open-data), Toerisme Vlaanderen (utilisables sans inscription),
+[Régie du bâtiment du Québec](https://www.donneesquebec.ca/recherche/dataset/licencesactives) (CC BY 4.0),
+[Turismo de Portugal](https://geo.turismodeportugal.pt/) (CC BY 4.0), [Ombrie](https://dati.regione.umbria.it/) (CC BY),
+[Lombardie](https://www.dati.lombardia.it/) (CC0), [Euskadi](https://opendata.euskadi.eus/) (CC BY 4.0),
+[Generalitat Valenciana](https://dadesobertes.gva.es/) (CC BY), pharmacies de [Pologne](https://dane.gov.pl/pl/dataset/1925) (CC BY 4.0) et de
+[Lettonie](https://dati.zva.gov.lv/) (données ouvertes),
 [Leaflet](https://leafletjs.com/) (BSD-2).
 
 ## Licence

@@ -90,9 +90,9 @@ flowchart LR
    other likely pages. It understands WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, JavaScript sites and the usual ways
    of writing an address in code. When no website is known, it looks for one and keeps it only if the phone number, company
    number or address matches. It tries the business's other names too, such as the name in its Facebook page link. When the
-   known website shows no email, it checks the sites it links to and looks for a better one. In France, it also compares each name with the list of all .fr domain names, and looks for the
-   business on the websites of nearby town halls and tourist offices, and looks up the company number and phone number in an
-   open database of French shops, which may list its website or email. You can already use the list while this runs.
+   known website shows no email, it checks the sites it links to and looks for a better one. In France, it also compares each name with the list of all .fr domain names, and looks up the company number and phone number in an
+   open database of French shops, which may list its website or email. In Europe and Canada, it looks for the
+   business on the websites of nearby town halls and tourist offices. You can already use the list while this runs.
 3. **It looks in the past.** Many websites replaced their email with a form, or no longer respond. Knockador finds the address
    they used to publish in the Common Crawl web archives and in Foursquare's open data, and keeps it only if its domain still
    receives mail. It takes only addresses of a service (contact@…) or made of the business's own name, and never uses the archives of a
@@ -192,8 +192,11 @@ No. Every source is free and works without a key. You only pay for your own serv
 
 ### Which countries does it cover?
 
-All of them, through Overture Maps and OpenStreetMap. France also has the official company register and two professional
-directories. Coverage elsewhere depends on how well the area is described in the open databases.
+All of them, through Overture Maps and OpenStreetMap. In Europe, the United Kingdom and Canada, Knockador also knows the local
+way of writing phone numbers, postcodes and addresses, reads contact and legal pages in the local language (Impressum, Contatti,
+Yhteystiedot…), and looks at the websites of nearby town halls and tourist offices. Official open data adds emails in France,
+Norway, Geneva and eastern Switzerland, Flanders, Luxembourg, Québec, Portugal, Umbria, Lombardy, the Basque Country, the
+Valencian Community, Poland and Latvia. Coverage depends on how well the area is described in the open databases.
 
 ### Where do the phone numbers and emails come from?
 
@@ -277,6 +280,16 @@ and every installation picks it up.
 | [Pays de la Loire tourism data](https://data.paysdelaloire.fr/), e-SPRIT | Restaurants, activities and accommodation in this region | ODbL |
 | [Pas-de-Calais tourism data](https://tourisme62.opendatasoft.com/), Pas-de-Calais tourist board | Shops, restaurants, craftspeople and accommodation in this department | Licence Ouverte |
 | [Issy-les-Moulineaux](https://data.issy.com/), [Île-de-France](https://data.iledefrance.fr/) and [Centre-Val de Loire](https://data.centrevaldeloire.fr/) portals | Shops, local producers and cultural venues | Licence Ouverte, ODbL |
+| [Enhetsregisteret, Brønnøysund Register Centre](https://data.brreg.no/enhetsregisteret/api/docs/index.html) | Contacts declared by companies in Norway, sole traders excluded | NLOD |
+| [Business register of the canton of Geneva](https://sitg.ge.ch/jeudonnees/reg-entreprise-etablissement), Données SITG | Contacts of businesses in Geneva | Free access, with attribution |
+| [Tourism data of eastern Switzerland](https://opendata.ost.contentdesk.io/) | Restaurants and accommodation | CC0, CC BY |
+| [National tourism database, Luxembourg](https://data.public.lu/fr/datasets/base-de-donnees-nationale-des-attractions-touristiques-national-database-of-tourism-attractions/) | Restaurants, accommodation and venues in Luxembourg | CC BY |
+| [Lodging register, Toerisme Vlaanderen](https://toerismevlaanderen.be/nl/cijfers/open-data) | Hotels, B&Bs and campsites in Flanders | Open data, usable without registration |
+| [Licensed contractors, Régie du bâtiment du Québec](https://www.donneesquebec.ca/recherche/dataset/licencesactives) | Construction companies in Québec | CC BY 4.0 |
+| [Turismo de Portugal](https://geo.turismodeportugal.pt/) | Accommodation and activities in Portugal | CC BY 4.0 |
+| [Regione Umbria](https://dati.regione.umbria.it/), [Regione Lombardia](https://www.dati.lombardia.it/) | Accommodation in Umbria, farm stays in Lombardy | CC BY, CC0 |
+| [Open Data Euskadi](https://opendata.euskadi.eus/), [Generalitat Valenciana](https://dadesobertes.gva.es/) | Restaurants, accommodation and travel agencies | CC BY 4.0, CC BY |
+| [Pharmacies in Poland](https://dane.gov.pl/pl/dataset/1925), [pharmacies in Latvia](https://dati.zva.gov.lv/) | Contacts of pharmacies | CC BY 4.0, public open data |
 | [.fr domain names, Afnic](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) | Finding company websites in France | Licence Ouverte |
 | [Education directory](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) | Schools in France | Licence Ouverte |
 

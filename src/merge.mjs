@@ -1,18 +1,19 @@
 // Rapproche les sources : la première liste fait foi, les suivantes la complètent.
 import { add } from './contact.mjs';
 import { distance } from './geo.mjs';
-import { FORMS, PLAIN, STATUS, townOf } from './names.mjs';
+import { FORMS, PLAIN, STATUS, explained, latin, plainWords, stem, townOf } from './names.mjs';
+import { SHAPES, SHARED_PHONE } from './lands.mjs';
 
 const NEAR = 150; // mètres, pour un même nom
 const NEAR_PHONE = 300; // mètres, pour un même téléphone
 const NEAR_ADDRESS = 400; // mètres, pour une même adresse postale
 const CELL = 0.002; // degrés
-const NOISE = new Set(['le', 'la', 'les', 'l', 'de', 'du', 'des', 'd', 'et', 'a', 'au', 'aux', 'sarl', 'sas', 'sasu', 'eurl', 'sa', 'sci', 'snc', 'ste', 'societe', 'the', 'inc', 'ltd', 'gmbh']);
+const NOISE = new Set(['le', 'la', 'les', 'l', 'de', 'du', 'des', 'd', 'et', 'a', 'au', 'aux', 'sarl', 'sas', 'sasu', 'eurl', 'sa', 'sci', 'snc', 'ste', 'societe', 'the', 'and', 'und', ...SHAPES]);
 
-const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/œ/g, 'oe').replace(/&/g, ' et ');
+const fold = (s) => latin(s).replace(/\p{M}/gu, '').replace(/&/g, ' et ');
 
 /** Nom réduit à ses mots utiles, sans accents ni forme juridique. */
-export const words = (name) => fold(name).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NOISE.has(w));
+export const words = (name, country = '') => stem(fold(name).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NOISE.has(w)), country);
 
 /** Même nom, ou l'un contient l'autre en mots entiers et consécutifs. */
 export function sameName(a, b) {
@@ -66,7 +67,7 @@ export function join(base, others, keep = () => true) {
   const sirets = new Map();
   const push = (map, k, v) => (map.has(k) ? map.get(k).push(v) : map.set(k, [v]));
   for (const c of base) {
-    push(near, `${Math.floor(c.lat / CELL)},${Math.floor(c.lon / CELL)}`, { c, names: c.names.map(words) });
+    push(near, `${Math.floor(c.lat / CELL)},${Math.floor(c.lon / CELL)}`, { c, names: c.names.map((n) => words(n)) });
     for (const p of c.phones) push(phones, p, c);
     if (c.siret) sirets.set(c.siret, c);
   }
@@ -97,7 +98,7 @@ export function join(base, others, keep = () => true) {
       link(known, o);
       continue;
     }
-    const names = o.names.slice(0, 2).map(words);
+    const names = o.names.slice(0, 2).map((n) => words(n));
     const y = Math.floor(o.lat / CELL);
     const x = Math.floor(o.lon / CELL);
     const same = [];
@@ -129,20 +130,32 @@ export function join(base, others, keep = () => true) {
  * Rapproche des fiches d'une base plus ancienne : le même nom à côté, ou le même téléphone à la même adresse.
  * Un commerce a pu en remplacer un autre : l'adresse seule ne prouve rien ici. Rend des paires [fiche, ligne].
  */
-export function pairs(base, rows) {
+export function pairs(base, rows, strict = false) {
+  const land = strict ? 'XX' : '';
+  // « Pharmacie » ou « Balexert » : un nom trop court ou trop commun demande aussi le téléphone ou l'adresse.
+  const spot = (x) => street(x) || street({ address: String(x.address ?? '').replace(/^([^,\d]+?)[\s,]+(\d+\s*[a-z]?)(?=$|[\s,])/i, '$2 $1') });
+  const safe = (c, all, name, o) => {
+    if (!strict) return true;
+    const known = new Set([...plainWords('XX'), ...townOf(c).split(' '), townOf(c).replace(/ /g, '')].filter(Boolean));
+    const plain = (w) => w.every((x) => /^\d+$/.test(x) || explained(x, known));
+    const best = all.filter((n) => sameName(n, name)).map((n) => (n.length <= name.length ? n : name));
+    if (best.some((w) => !plain(w) && (w.length > 1 || all.some((n) => n.join(' ') === name.join(' '))))) return true;
+    if (c.phones.some((p) => o.phones.includes(p)) || sameStreet(spot(c), spot(o))) return true;
+    return best.some((w) => !plain(w)) && !(spot(c) && spot(o));
+  };
   const cells = new Map();
   const phones = new Map();
   const push = (map, k, v) => (map.has(k) ? map.get(k).push(v) : map.set(k, [v]));
   for (const c of base) {
-    push(cells, `${Math.floor(c.lat / CELL)},${Math.floor(c.lon / CELL)}`, { c, names: names(c) });
+    push(cells, `${Math.floor(c.lat / CELL)},${Math.floor(c.lon / CELL)}`, { c, names: names(c, land) });
     for (const p of c.phones) push(phones, p, c);
   }
   const out = [];
   for (const o of rows) {
-    const name = words(o.name);
+    const name = words(o.name, land);
     const [y, x] = [Math.floor(o.lat / CELL), Math.floor(o.lon / CELL)];
     const close = [];
-    for (let i = -1; i <= 1; i++) for (let j = -2; j <= 2; j++) for (const r of cells.get(`${y + i},${x + j}`) ?? []) if (r.names.some((n) => sameName(n, name))) close.push(r.c);
+    for (let i = -1; i <= 1; i++) for (let j = -2; j <= 2; j++) for (const r of cells.get(`${y + i},${x + j}`) ?? []) if (r.names.some((n) => sameName(n, name)) && safe(r.c, r.names, name, o)) close.push(r.c);
     const near = (list, max) => list.map((c) => [distance(o.lat, o.lon, c.lat, c.lon), c]).filter(([d]) => d <= max).sort((a, b) => a[0] - b[0])[0]?.[1];
     const c = near(close, NEAR) ?? near(o.phones.flatMap((p) => phones.get(p) ?? []).filter((x) => distance(o.lat, o.lon, x.lat, x.lon) <= 25 || sameStreet(street(o), street(x))), NEAR_PHONE);
     if (c && !c.optout) out.push([c, o]);
@@ -161,7 +174,7 @@ export function lenders(list) {
   const push = (map, k, c) => (map.has(k) ? map.get(k).push(c) : map.set(k, [c]));
   const siren = (c) => (/^\d{14}$/.test(c.siret ?? '') ? c.siret.slice(0, 9) : '');
   for (const c of list) {
-    for (const p of c.phones) if (!/^\+338/.test(p)) push(phones, p, c);
+    for (const p of c.phones) if (!SHARED_PHONE.test(p)) push(phones, p, c);
     if (siren(c)) push(firms, siren(c), c);
   }
   const out = [];
@@ -181,7 +194,7 @@ const WALLS = /^(68\.|64\.|66\.30|70\.10|81\.10|82\.99)/; // murs, holdings, cop
 const TYPES = new Set([...Object.values(SHORT), 'pl', 'qua']);
 const EACH = 40; // au-delà, la clé est trop commune pour comparer chaque fiche
 
-const names = (c) => [c.name, c.legal, !c.unsure && c.aka, ...(c.names ?? [])].filter(Boolean).flatMap((n) => [n, ...(n.match(/\(([^()]+)\)/g) ?? []), n.replace(/\(.*\)/g, ' ')]).map(words).filter((w) => w.length);
+const names = (c, country = '') => [c.name, c.legal, !c.unsure && c.aka, ...(c.names ?? [])].filter(Boolean).flatMap((n) => [n, ...(n.match(/\(([^()]+)\)/g) ?? []), n.replace(/\(.*\)/g, ' ')]).map((n) => words(n, country)).filter((w) => w.length);
 const street = (c) => {
   const m = fold(c.address).match(/(?:^|\s)(\d+)\s*(bis|ter|quater|[a-d](?=[\s,]))?[\s,]+([^,\d]+)/);
   if (!m) return '';

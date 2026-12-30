@@ -38,8 +38,9 @@ export class Domains {
   }
 
   /** Noms de domaine possibles de chaque entreprise. `late` : la liste se télécharge encore. */
-  async match(companies, signal) {
+  async match(companies, signal, wanted = new Set()) {
     const found = new Map();
+    const real = new Set();
     if (!companies.length) return { found, late: false };
     let timer;
     const file = await Promise.race([
@@ -67,6 +68,7 @@ export class Domains {
         await new Promise(setImmediate); // le serveur répond pendant la lecture
         signal?.throwIfAborted();
       }
+      if (wanted.has(`${label}.fr`)) real.add(`${label}.fr`);
       const s = label.replaceAll('-', '');
       for (const c of names.get(s) ?? []) hit(c, `${label}.fr`, true);
       for (let i = 4; i < s.length; i++) {
@@ -75,7 +77,8 @@ export class Domains {
       }
     }
     for (const [c, list] of found) found.set(c, [...new Set(list.sort((a, b) => a[0] - b[0]).map((x) => x[1]))].slice(0, EACH));
-    return { found, late: false };
+    // La liste ne dit rien des noms de moins de quatre lettres.
+    return { found, late: false, absent: (host) => wanted.has(host) && host.length > 6 && !real.has(host) };
   }
 
   #ready() {
@@ -101,7 +104,8 @@ export class Domains {
     const part = `${file}.part`;
     const raw = createInflateRaw();
     const out = createGzip();
-    const disk = out.pipe(fs.createWriteStream(part, { mode: 0o600 }));
+    const written = pipeline(out, fs.createWriteStream(part, { mode: 0o600 }));
+    written.catch(() => {}); // attendu plus bas : un disque plein ne doit pas arrêter le serveur
     try {
       const flow = pipeline(Readable.fromWeb(res.body), unzip(), raw);
       flow.catch(() => {});
@@ -112,17 +116,16 @@ export class Domains {
         const label = cells.at(-1).trim() === '' && cells[0].match(/^([a-z0-9-]{4,50})\.fr$/)?.[1];
         if (!label) continue;
         n++;
-        if (!out.write(`${label}\n`)) await once(out, 'drain');
+        if (!out.write(`${label}\n`)) await Promise.race([once(out, 'drain'), written]);
       }
       await flow;
       out.end();
-      await once(disk, 'close');
+      await written;
       if (!n) throw new Error('liste vide');
       fs.renameSync(part, file);
       return file;
     } catch (e) {
       out.destroy();
-      disk.destroy();
       fs.rmSync(part, { force: true });
       throw e;
     }

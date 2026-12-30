@@ -4,6 +4,7 @@ import http from 'node:http';
 import test from 'node:test';
 import { NONE } from '../src/contact.mjs';
 import { openDb } from '../src/db.mjs';
+import { lookups } from '../src/lookup.mjs';
 import { clues } from '../src/names.mjs';
 import { Searches } from '../src/search.mjs';
 import { matcher } from '../src/sources/directories.mjs';
@@ -188,4 +189,38 @@ test('recherche : une lecture incomplète n’est pas une absence', async (t) =>
   const url = `http://cafe-ole.test:${s.address().port}/`;
   const { options } = await site(t, {});
   assert.equal(await discover(row('a', { name: 'Zouplaga' }), { ...options, known: async (h) => h === 'zouplaga.fr', origin: () => [url], except: 'marque.test' }), undefined);
+});
+
+test('site repris par d’autres : tenu pour disparu, sans son e-mail', async (t) => {
+  const s = await site(t, { '/': '<p>Phim sex, JAV, XXX admin@cafe-ole.test</p>' });
+  const r = await visit(s.url, s.options);
+  assert.deepEqual([r.dead, r.emails], [true, []]);
+  const ok = await site(t, { '/': '<p>Supermarché Casino, situé à deux pas. contact@cafe-ole.test</p>' });
+  assert.deepEqual((await visit(ok.url, ok.options)).emails, ['contact@cafe-ole.test']);
+});
+
+test('enseigne : la boîte d’un autre magasin ou du service des réclamations ne sert pas', () => {
+  const c = { name: 'Conserves Zoupla', city: 'Vannes', website: 'https://zoupla.test/' };
+  const keep = (...emails) => own(c, page({ emails })).emails;
+  assert.deepEqual(keep('magasin.labarredemonts@zoupla.test', 'contact@zoupla.test'), ['contact@zoupla.test']);
+  assert.deepEqual(keep('magasin.vannes@zoupla.test', 'boutique.contact@zoupla.test'), ['magasin.vannes@zoupla.test', 'boutique.contact@zoupla.test']);
+  assert.deepEqual(keep('relations.clientele@zoupla.test'), []);
+});
+
+test('noms de domaine : rythme ralenti après un refus, réponse gardée, vraie panne signalée', async () => {
+  let asked = 0;
+  const say = (code) => Promise.reject(Object.assign(new Error(code), { code }));
+  const resolver = { resolve4: (h) => (asked++, h === 'panne.test' ? say('ETIMEOUT') : h === 'refus.test' && asked < 3 ? say('EREFUSED') : h === 'rien.test' ? say('ENOTFOUND') : Promise.resolve(['1.2.3.4'])) };
+  const find = lookups({ resolver, rate: 1000, rest: 5 });
+  assert.deepEqual(await find('refus.test'), ['1.2.3.4']);
+  assert.deepEqual([await find('rien.test'), await find('rien.test')], [[], []]);
+  assert.equal(asked, 4);
+  assert.equal(await find('panne.test'), undefined);
+});
+
+test('recherche en France : les noms absents de la liste officielle ne sont pas demandés, sauf le premier', async (t) => {
+  const s = await site(t, { '/': '3 rue du Puits 35400 Saint-Malo contact@cafe-ole.test' });
+  const asked = [];
+  await discover(row('a', { name: 'Zouplaga' }), { ...s.options, known: async (h) => (asked.push(h), false), absent: (h) => h.endsWith('.fr') });
+  assert.deepEqual(asked.filter((h) => h.endsWith('.fr')), ['zouplaga.fr']); // le plus évident peut être plus récent que la liste
 });

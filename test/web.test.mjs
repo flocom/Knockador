@@ -97,7 +97,7 @@ const CAFE = { name: 'SARL Café Olé', aka: '', phones: ['+33299000001'], siret
 
 test('noms de domaine évidents', () => {
   assert.deepEqual(guesses(CAFE, 'FR'), ['cafeole.fr', 'cafeole.com', 'cafe-ole.fr', 'cafe-ole.com', 'cafe-ole-saint-malo.fr', 'cafe-ole-saint-malo.com', 'cafeolesaintmalo.fr', 'cafeolesaintmalo.com']);
-  assert.deepEqual(guesses({ name: 'Zed & Co', city: '' }, 'GB'), ['zedetco.co.uk', 'zedetco.com', 'zed-et-co.co.uk', 'zed-et-co.com']);
+  assert.deepEqual(guesses({ name: 'Zed & Co', city: '' }, 'GB'), ['zedandco.co.uk', 'zedandco.com', 'zedandco.uk', 'zed-and-co.co.uk', 'zed-and-co.com', 'zed-and-co.uk']);
   assert.deepEqual(guesses({ name: 'SCI', city: 'X' }, 'FR'), []);
   assert.deepEqual(guesses({ ...CAFE, aka: 'Autre', unsure: true }, 'FR')[0], 'cafeole.fr');
 });

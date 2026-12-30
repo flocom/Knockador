@@ -70,10 +70,10 @@ export class Archive {
    * Adresses e-mail que ce site a montrées, de l'année la plus récente à la plus ancienne.
    * « keep » choisit celles qui peuvent servir. Pour une page de magasin (« enseigne.fr/vannes »), seules les archives de cette page comptent.
    */
-  async emails(address, { names = [], town = '', keep = (list) => list, signal } = {}) {
+  async emails(address, { names = [], town = '', country = '', keep = (list) => list, signal } = {}) {
     const { hostname, pathname } = new URL(address);
     const host = hostname.replace(/^www\./, '');
-    const own = pathname.length > 3 ? decodeURI(pathname).replace(/\/$/, '').toLowerCase() : '';
+    const own = pathname.length > 3 ? (safe(() => decodeURI(pathname)) ?? pathname).replace(/\/$/, '').toLowerCase() : '';
     for (const crawl of Object.keys(this.tables)) {
       const pages = (await this.#pages(crawl, host, signal))
         .filter((p) => p.status === '200' && /html/.test(p.mime ?? '') && Number(p.length) < MAX && (own ? safe(() => decodeURI(new URL(p.url).pathname).toLowerCase().startsWith(own)) : worth(p.url) < 9))
@@ -85,7 +85,7 @@ export class Archive {
         seen.add(path);
         if (seen.size > PAGES || (path === '/' && seen.size > 1 && !own)) break; // l'accueil ne sert qu'à défaut d'une page de contact
         const html = page(await this.#get(p.filename, Number(p.offset), Number(p.offset) + Number(p.length) - 1, signal));
-        const x = safe(() => limited(() => extract(tame(html), p.url, { names, town, legal: worth(p.url) === 1, close: worth(p.url) === 0 })));
+        const x = safe(() => limited(() => extract(tame(html), p.url, { names, town, country, legal: worth(p.url) === 1, close: worth(p.url) === 0 })));
         const emails = keep(x?.emails ?? []); // sinon la page ou l'année suivante
         if (emails.length) return emails;
       }
