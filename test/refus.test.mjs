@@ -123,4 +123,6 @@ test('page qui cite plusieurs associations : aucune n’est l’entreprise', () 
   assert.deepEqual(read(['ecoute@aide-a.test', 'contact@aide-b.test', 'contact@aide-c.test', 'zorvel@prefecture-invente.test'].map(mail).join('')), ['zorvel@prefecture-invente.test']);
   assert.deepEqual(read(mail('contact@groupe-kiro.test')), ['contact@groupe-kiro.test']); // une seule : la boîte de son groupe
   assert.ok(ROLE.test('affari.legali@marque.test'));
+  for (const e of ['vulndisclosure@marque.test', 'protectionvieprivee@marque.test', 'politiche.sociali@marque.test', 'press_office@marque.test']) assert.ok(ROLE.test(e), e);
+  assert.ok(!ROLE.test('vulcain@marque.test'));
 });
