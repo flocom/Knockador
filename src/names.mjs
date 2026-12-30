@@ -44,6 +44,27 @@ export function cores(c) {
   return out;
 }
 
+const SOCIALS = /(^|\.)(facebook|fb|instagram|tiktok|twitter|x|youtube)\.com$/;
+const NOT_NAME = /^(pages?|people|p|pg|profile\.php|groups|sharer.*|share|events|watch|reels?|stories|explore|channel|c|user|home\.php|public|search|photos?|media|login|hashtag|story\.php|permalink\.php|\d+)$/i;
+/** Autres noms de l'entreprise, à prendre avec une preuve : second nom incertain, nom de sa page Facebook ou Instagram (lu dans le lien). */
+export function clues(c) {
+  const known = cores(c);
+  const out = new Set();
+  const plain = [c.name, c.legal].filter(Boolean).map((n) => n.replace(/^\s*(association|asso|ma[iî]tre|docteur|dr|cabinet)\s+/i, ''));
+  for (const name of [c.unsure && c.aka, ...plain].filter(Boolean)) for (const n of cores({ name, city: c.city }).keys()) out.add(n);
+  for (const { url } of c.links ?? []) {
+    const u = URL.canParse(url) ? new URL(url) : null;
+    if (!u || !SOCIALS.test(u.hostname)) continue;
+    const parts = u.pathname.split('/').filter(Boolean);
+    const id = (/^(pages|people|p|pg)$/i.test(parts[0] ?? '') ? parts[1] : parts[0]) ?? '';
+    if (NOT_NAME.test(id) || id.includes('%')) continue;
+    const n = flat(id.replace(/[-_.]?\d{9,}$/, '')).replace(/ /g, '');
+    out.add(n);
+    out.add(n.replace(/(officiel(le)?|official|france|shop|store|fr)$/, ''));
+  }
+  return [...out].filter((n) => n.length > 4 && n.length < 41 && !/^\d+$/.test(n) && !known.has(n));
+}
+
 /** Mots qui peuvent accompagner le nom dans l'adresse du site : métier, ville, département. */
 export function company(c) {
   const town = townOf(c).split(' ').filter(Boolean);
@@ -51,6 +72,9 @@ export function company(c) {
   for (const [re, list] of TRADES) if (re.test(c.activity ?? '')) for (const w of list.split(' ')) words.add(w);
   return words;
 }
+
+/** Le mot de métier le plus courant de son activité. */
+export const trade = (c) => TRADES.find(([re]) => re.test(c.activity ?? ''))?.[1].split(' ')[0] ?? '';
 
 export function explained(rest, words) {
   const ok = [true];

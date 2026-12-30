@@ -25,6 +25,8 @@ const FEEDS = [
   { host: 'data.issy.com', box: [2.22, 48.8, 2.3, 48.85], geo: 'geo_point_2d', sets: [['touslescommercesdissy-les-moulineaux-feuille1', 'G', 'Commerce']], name: 'nom_commerce', address: '', mail: 'courriel', tel: 'telephone', web: 'site_web' },
   { host: 'data.iledefrance.fr', box: [1.4, 48.1, 3.6, 49.3], geo: 'geo', sets: [['produit-en-ile-de-france-les-producteurs']], name: 'nomducompte', address: 'adresse', mail: 'emailetablissement', tel: 'telephonediffuse', web: 'siteinternet' },
   { host: 'data.centrevaldeloire.fr', box: [0, 46.3, 3.2, 49], geo: 'coordonnees_geographiques_lieu', sets: [['base_lieux_culturels_rcvl']], name: 'nom_du_lieu', address: 'adresse_complete', mail: 'courriels', tel: 'telephones', web: 'site_internet_et_autres_liens' },
+  // La Baule, Guérande et leurs voisines : lu dans la copie de data.gouv.fr.
+  { host: 'tabular-api.data.gouv.fr', table: '4d3bb369-c276-4fc0-82d7-3c91ff93efe3', box: [-2.65, 47.2, -2.2, 47.55], sets: [['Cap Atlantique']], name: 'libelle', address: 'adresse', mail: 'email', tel: 'telephone', web: 'site_web', geo: 'point' },
 ];
 const OFFICE = /touris|mairie|ville-|agglo/i; // l'adresse de l'office qui a rempli la fiche
 const MARGIN = 150; // mètres
@@ -56,7 +58,7 @@ export class Regions {
       where: `within_distance(${f.geo},geom'POINT(${lon} ${lat})',${Math.ceil(radius) + MARGIN}m)`,
     });
     try {
-      const list = await getJson(`${this.scheme}://${f.host}/api/explore/v2.1/catalog/datasets/${set}/exports/json?${query}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
+      const list = f.table ? await this.#table(f, { lat, lon, radius, signal }) : await getJson(`${this.scheme}://${f.host}/api/explore/v2.1/catalog/datasets/${set}/exports/json?${query}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
       return list.filter((r) => r[f.name] && r[f.geo]).map((r) => ({
         name: String(r[f.name]).trim(), address: String([r[f.address]].flat()[0] ?? '').trim(), lat: r[f.geo].lat, lon: r[f.geo].lon, links: [], section, activity,
         phones: [...new Set(values(r[f.tel]).map((t) => phone(t, 'FR')).filter(Boolean))].slice(0, 2), emails: [...new Set(values(r[f.mail]).map(email).filter((e) => e && !ROLE.test(e)))].slice(0, 2), website: values(r[f.web])[0] ?? '',
@@ -66,6 +68,23 @@ export class Regions {
       this.log.error(`${f.host} : ${e.message}`); // un portail en panne ne prive pas des autres
       return [];
     }
+  }
+
+  /** Tableau publié sur data.gouv.fr, avec sa latitude et sa longitude en colonnes. */
+  async #table(f, { lat, lon, radius, signal }) {
+    const reach = radius + MARGIN;
+    const [y, x] = [reach / 111_000, reach / (111_000 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)))];
+    const out = [];
+    for (let page = 1; page <= 40; page++) {
+      const query = new URLSearchParams({
+        lat__greater: (lat - y).toFixed(5), lat__less: (lat + y).toFixed(5), long__greater: (lon - x).toFixed(5), long__less: (lon + x).toFixed(5),
+        columns: [f.name, f.address, f.mail, f.tel, f.web, 'lat', 'long'].join(','), page_size: '200', page: String(page),
+      });
+      const { data = [] } = await getJson(`${this.scheme}://${f.host}/api/resources/${f.table}/data/?${query}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
+      out.push(...data.map((r) => ({ ...r, point: { lat: Number(r.lat), lon: Number(r.long) } })));
+      if (data.length < 200) break;
+    }
+    return out;
   }
 }
 

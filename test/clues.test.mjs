@@ -245,7 +245,7 @@ test('lecture d’un clic : un compte renommé introuvable garde son lien, une p
   const sure = [];
   let dead = false;
   const s = make([row('a', { name: 'Café Olé', website: 'http://cafe-ole.jimdo.com/' }), row('b', { name: 'Atelier Zed', website: 'https://zed.test/', lat: 48.66 })], {
-    web: { visit: async (u) => page(dead && u.includes('zed') ? { dead: true, lost: true } : {}), gone: async () => false, discover: async (c, o) => (o.only || sure.push([c.key, o.sure]), undefined) },
+    web: { visit: async (u) => page(dead && u.includes('zed') ? { dead: true, lost: true } : {}), gone: async () => false, discover: async (c, o) => (o.only || o.except || sure.push([c.key, o.sure]), undefined) },
   });
   const get = await begin(s);
   const { id } = s.db.prepare('SELECT id FROM searches').get();

@@ -8,6 +8,7 @@ import { createGunzip, createGzip } from 'node:zlib';
 import { csvRows } from '../../public/importer.js';
 import { email, phone } from '../contact.mjs';
 import { words } from '../merge.mjs';
+import { FORMS } from '../names.mjs';
 import { getJson } from '../net.mjs';
 
 const FORMAT = 1;
@@ -124,11 +125,13 @@ export class Directories {
 const FEW = 3; // au-delà, l'établissement est partagé (clinique, hôpital) : aucune adresse n'est la sienne
 
 /** E-mails de ces annuaires pour une entreprise : même SIRET, même téléphone, ou même nom et même code postal. */
+const bare = (n) => words(n).filter((w) => !FORMS.has(w)); // « SELARL Pharmacie du Port » est la « Pharmacie du Port »
+
 export function matcher(rows) {
   const by = { siret: new Map(), phone: new Map(), postcode: new Map() };
   const put = (map, k, r) => k && (map.has(k) ? map.get(k).push(r) : map.set(k, [r]));
   for (const row of rows) {
-    const r = { ...row, who: words(row.person), firms: row.names.map((n) => words(n).join(' ')).filter((n) => n.length > 3) };
+    const r = { ...row, who: words(row.person), firms: row.names.map((n) => bare(n).join(' ')).filter((n) => n.length > 3) };
     put(by.siret, r.siret, r);
     for (const p of r.phones) put(by.phone, p, r);
     put(by.postcode, r.postcode, r);
@@ -138,7 +141,7 @@ export function matcher(rows) {
     return set.length <= FEW ? set : [];
   };
   return (c) => {
-    const names = (c.names ?? [c.name, c.legal, c.aka]).filter(Boolean).map(words);
+    const names = (c.names ?? [c.name, c.legal, c.aka]).filter(Boolean).map(bare);
     const named = (r) => names.some((n) => r.firms.includes(n.join(' ')) || (r.who.length > 1 && r.who.every((w) => n.includes(w))));
     // Avec le même téléphone, deux mots communs suffisent : nom d'usage, second prénom…
     const akin = (r) => named(r) || names.some((n) => r.who.filter((w) => w.length > 2 && n.includes(w)).length > 1);
@@ -146,7 +149,7 @@ export function matcher(rows) {
     // Des confrères partagent souvent un cabinet et son téléphone : le nom départage.
     const own = mails(direct.filter(akin));
     if (own.length) return own;
-    const sure = mails(direct.filter((r) => (c.siret ? r.siret === c.siret : true)));
+    const sure = mails(direct.filter((r) => !r.named && (c.siret ? r.siret === c.siret : true)));
     return sure.length ? sure : mails((by.postcode.get(c.postcode) ?? []).filter((r) => r.fit(c) && named(r)));
   };
 }

@@ -89,7 +89,8 @@ flowchart LR
 2. **It fills in missing contacts** by reading the company's own website: home page, contact page, legal notice, then
    other likely pages. It understands WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, JavaScript sites and the usual ways
    of writing an address in code. When no website is known, it looks for one and keeps it only if the phone number, company
-   number or address matches. In France, it also compares each name with the list of all .fr domain names, and looks for the
+   number or address matches. It tries the business's other names too, such as the name in its Facebook page link. When the
+   known website shows no email, it checks the sites it links to and looks for a better one. In France, it also compares each name with the list of all .fr domain names, and looks for the
    business on the websites of nearby town halls and tourist offices, and looks up the company number and phone number in an
    open database of French shops, which may list its website or email. You can already use the list while this runs.
 3. **It looks in the past.** Many websites replaced their email with a form, or no longer respond. Knockador finds the address
@@ -269,6 +270,8 @@ and every installation picks it up.
 | [Property inspectors directory](https://www.data.gouv.fr/datasets/annuaire-des-diagnostiqueurs-immobiliers/) | Certified property inspectors in France | Licence Ouverte |
 | [Public services directory, DILA](https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales/) | Public services and town halls in France | Licence Ouverte |
 | [Classified accommodation, Atout France](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/) | Hotel and campsite websites in France | Licence Ouverte |
+| [Tourisme et Handicap](https://www.data.gouv.fr/datasets/etablissements-labellises-tourisme-et-handicap) and [Destination d'excellence](https://www.data.gouv.fr/datasets/label-destination-dexcellence) labels | Emails of tourism businesses in France | Licence Ouverte, as stated on the [ministry's portal](https://data.economie.gouv.fr/) |
+| [Shops of Cap Atlantique](https://www.data.gouv.fr/datasets/liste-des-commerces-presents-sur-le-territoire-de-cap-atlantique-non-exhaustif) | Shops around La Baule and Guérande | Licence Ouverte |
 | [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) | Websites of places open to the public in France | Licence Ouverte |
 | [Base Nationale des Commerces Ouverte](https://opendata.koumoul.com/datasets/skhn9yvc0np-8k7n3u9jdng8), Koumoul, from © OpenStreetMap contributors | Websites and emails of businesses with the same company number or phone number, in the same town | ODbL, ODC-By |
 | [Pays de la Loire tourism data](https://data.paysdelaloire.fr/), e-SPRIT | Restaurants, activities and accommodation in this region | ODbL |

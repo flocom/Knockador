@@ -2,6 +2,8 @@
 import { email, phone } from '../contact.mjs';
 import { distance } from '../geo.mjs';
 import { getJson, pace } from '../net.mjs';
+import { flat, townOf } from '../names.mjs';
+import { ROLE } from '../web.mjs';
 
 /** Artisans et bureaux d'études RGE (ADEME). Rend [{ siret, phones, emails, urls }]. */
 export class Rge {
@@ -90,6 +92,33 @@ export class Services {
   async contacts({ postcodes, signal }) {
     const rows = await this.#ask('nom,siret,adresse,adresse_courriel,telephone', 'adresse_courriel is not null', postcodes, signal);
     return rows.map((r) => ({ siret: r.siret ?? '', postcode: parse(r.adresse)[0]?.code_postal ?? '', person: '', names: [String(r.nom ?? '').split(' - ')[0]], phones: parse(r.telephone).map((t) => phone(t.valeur, 'FR')).filter(Boolean), email: email(String(r.adresse_courriel).split(/[;,\s]/)[0]), fit: () => false })).filter((r) => r.email);
+  }
+}
+
+/** Établissements labellisés par l'État pour l'accueil des touristes : Tourisme et Handicap, Destination d'excellence (licence ouverte). */
+export class Tourism {
+  constructor({ base = 'https://tabular-api.data.gouv.fr/api/resources', tables = ['6ebbad0e-edd8-460d-acb2-3d73640c80d3', '247634b8-f722-4fd4-9610-d6b3d0d87123'], agent, wait } = {}) {
+    Object.assign(this, { base, tables, agent, wait });
+  }
+
+  async contacts({ postcodes, signal }) {
+    const list = [...postcodes].filter((p) => /^\d{5}$/.test(p)).slice(0, 60);
+    if (!list.length) return [];
+    const [name, legal, mail, tel, code, right] = ['Nom du professionnel', 'Raison sociale', 'Email de l\'établissement', 'Téléphone', 'Code postal du professionnel', 'Droit d\'utilisation du label'];
+    const town = 'Ville';
+    const rows = [];
+    for (const t of this.tables) {
+      for (let page = 1; page <= 10; page++) {
+        const query = new URLSearchParams({ [`${code}__in`]: list.join(','), columns: [name, legal, mail, tel, code, town, right].join(','), page_size: '200', page: String(page) });
+        const { data = [] } = await getJson(`${this.base}/${t}/data/?${query}`, { signal, tries: 2, wait: this.wait, headers: { 'User-Agent': this.agent } });
+        rows.push(...data);
+        if (data.length < 200) break;
+      }
+    }
+    const good = rows.filter((r) => r[right] === 'actif').map((r) => ({ siret: '', postcode: String(r[code]), town: flat(r[town]), person: '', names: [r[name], r[legal]].filter(Boolean).map(String), phones: [phone(r[tel], 'FR')].filter(Boolean), email: email(r[mail]) })).filter((r) => r.email && !ROLE.test(r.email));
+    // Une même adresse pour plusieurs lieux est celle d'un office ou d'une mairie. Un numéro partagé non plus ne suffit pas : le nom doit y être.
+    const uses = Map.groupBy(good, (r) => r.email);
+    return good.filter((r) => new Set(uses.get(r.email).map((x) => x.names[0])).size < 4).map((r) => ({ ...r, named: true, fit: (c) => !!r.town && r.town === townOf(c) }));
   }
 }
 

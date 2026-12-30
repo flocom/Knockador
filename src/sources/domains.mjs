@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip, createInflateRaw } from 'node:zlib';
-import { company, cores, explained } from '../names.mjs';
+import { PLAIN, clues, company, cores, explained, townOf } from '../names.mjs';
 
 const LIFE = 30 * 24 * 3600_000;
 const EACH = 8; // sites essayés au plus par entreprise
@@ -54,7 +54,8 @@ export class Domains {
     const words = new Map();
     for (const c of companies) {
       words.set(c, company(c));
-      for (const n of cores(c).keys()) names.has(n) ? names.get(n).push(c) : names.set(n, [c]);
+      const plain = new Set([...PLAIN, ...townOf(c).split(' '), townOf(c).replace(/ /g, '')].filter(Boolean));
+      for (const n of [...cores(c).keys(), ...clues(c).filter((n) => !explained(n, plain))]) names.has(n) ? names.get(n).push(c) : names.set(n, [c]);
     }
     const hit = (c, host, exact) => {
       if (!found.has(c)) found.set(c, []);

@@ -6,12 +6,12 @@ import { mark, merge } from './importer.mjs';
 import { distance } from './geo.mjs';
 import { bySiret, dedupe, join, lenders, oppose, pairs, sameName, words } from './merge.mjs';
 import { delivers } from './mail.mjs';
-import { flat, townOf } from './names.mjs';
+import { flat, kin, townOf } from './names.mjs';
 import { options, setOptions } from './settings.mjs';
 import { alone, trade } from './sources/archive.mjs';
 import { matcher } from './sources/directories.mjs';
 import { entry } from './sources/regions.mjs';
-import { DEEP, discover, gone, guesses, own, renamed, ROLE, visit } from './web.mjs';
+import { DEEP, FREE, discover, gone, guesses, own, renamed, ROLE, visit } from './web.mjs';
 
 // Territoires couverts par le registre français.
 const FRANCE = new Set(['FR', 'GP', 'MQ', 'GF', 'RE', 'YT', 'BL', 'MF', 'PM']);
@@ -67,8 +67,8 @@ export class Searches {
   #reads = new Map(); // lectures demandées d'un clic
   #halt = new AbortController();
 
-  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, regions = null, domains = null, portals = null, foursquare = null, archive = null, banco = null, undeliverable = null, agent, log = console, web = { visit, gone, discover } }) {
-    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, regions, domains, portals, foursquare, archive, banco, undeliverable, agent, log, web });
+  constructor({ db, registry, osm, overture, labels = [], directories = null, services = null, hotels = null, access = null, regions = null, tourism = null, domains = null, portals = null, foursquare = null, archive = null, banco = null, undeliverable = null, agent, log = console, web = { visit, gone, discover } }) {
+    Object.assign(this, { db, registry, osm, overture, labels, directories, services, hotels, access, regions, tourism, domains, portals, foursquare, archive, banco, undeliverable, agent, log, web });
     db.prepare("UPDATE searches SET status='fini', message='La recherche de contacts a été interrompue par un redémarrage. Actualisez pour la terminer.' WHERE status='contacts'").run();
     db.prepare("UPDATE searches SET status='erreur', message='Recherche interrompue par un redémarrage. Relancez-la.' WHERE status IN ('attente','encours')").run();
     db.prepare("DELETE FROM sites WHERE host LIKE '#archive|%' AND at<?").run(Date.now() - SITE_LIFE);
@@ -238,7 +238,7 @@ export class Searches {
     const { country } = this.get(id);
     const list = this.#list(id);
     const live = list.find((x) => x.key === key);
-    if (!live) return undefined;
+    if (!live || live.optout) return undefined;
     // La lecture dure : elle travaille sur une copie, reportée à la fin sur la fiche du moment.
     const c = structuredClone(live);
     this.#giveBack(c);
@@ -278,6 +278,15 @@ export class Searches {
   /** Le site connu, sinon celui qui se cherche, puis les archives. */
   async #dig(c, list, country, signal, notes) {
     const keep = (key, value) => this.db.prepare('INSERT OR REPLACE INTO sites VALUES(?,?,?)').run(key, Date.now(), JSON.stringify(value));
+    let late = false;
+    /** Noms de site qui ressemblent au sien. */
+    const names = async () => {
+      if (!this.domains || !FRANCE.has(country)) return [];
+      const wait = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
+      const hosts = await this.domains.match([c], wait).then((r) => ((late = r.late || wait.aborted), r.found.get(c) ?? []), () => ((late = true), []));
+      signal.throwIfAborted();
+      return hosts;
+    };
     let shut = false;
     if (c.website) {
       const host = hostOf(c.website);
@@ -304,12 +313,7 @@ export class Searches {
       }
     }
     if (!c.website) {
-      let hosts = [];
-      if (this.domains && FRANCE.has(country)) {
-        const wait = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
-        hosts = await this.domains.match([c], wait).then((r) => r.found.get(c) ?? [], () => []);
-        signal.throwIfAborted();
-      }
+      const hosts = await names();
       const found = await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c, list.filter((x) => x.postcode && x.city)) }, { agent: this.agent, signal, country, hosts, sure: !!c.lost });
       signal.throwIfAborted();
       if (found !== undefined) keep(seekKey(c, country, hosts), found);
@@ -318,6 +322,7 @@ export class Searches {
         notes.push(['Son site a été trouvé.']);
       } else notes.push(['Aucun site à son nom n’a été trouvé.']);
     }
+    if (c.website && !c.emails.length && !shut && !c.network) await this.#beyond(c, country, signal, { hosts: await names(), placed: list.filter((x) => x.postcode && x.city), late });
     const address = c.website || c.oldSite;
     if (c.emails.length || !address || shut || !this.archive || this.archive.resting) return;
     const emails = await this.#past(c, address, signal).catch((e) => {
@@ -360,7 +365,7 @@ export class Searches {
   }
 
   get settings() {
-    return { options: options(this.db), sites: this.db.prepare("SELECT count(*) n FROM sites WHERE host NOT LIKE '?%' AND host NOT LIKE '#%'").get().n };
+    return { options: options(this.db), sites: this.db.prepare("SELECT count(*) n FROM sites WHERE host NOT LIKE '?%' AND host NOT LIKE '#%' AND host NOT LIKE '>%'").get().n };
   }
 
   configure(values) {
@@ -629,11 +634,13 @@ export class Searches {
     const missed = Math.max(0, todo.length - MAX_SITES);
     todo.length = Math.min(todo.length, MAX_SITES);
     const blank = () => list.filter((c) => use.trouver && !c.website && !c.emails.length && !c.optout);
+    // Un site connu mais sans e-mail : souvent celui d'une marque, un nom revendu, ou l'ancien site.
+    const mute = (c) => use.trouver && use.sites && c.website && lacking(c) && !c.optout && !c.network && !(hosts.get(hostOf(c.website))?.length > SHARED);
     // Au registre seul, la plupart sont des sociétés sans activité publique : on ne cherche que celles qui ont une enseigne, des salariés ou un nom de domaine à leur nom.
     const lively = (c) => pages.has(c) || (c.sources.join() !== 'registre' || c.aka || (c.headcount && c.headcount !== 'Aucun salarié')) && guesses(c, country).length;
     // La liste des noms de domaine se lit, ou se télécharge, pendant que les sites connus sont visités.
     const none = { found: new Map(), late: false };
-    const matching = this.domains && france ? calm(this.domains.match(blank(), signal), 'Noms de domaine', none) : Promise.resolve(none);
+    const matching = this.domains && france ? calm(this.domains.match([...blank(), ...list.filter(mute)], signal), 'Noms de domaine', none) : Promise.resolve(none);
     matching.catch(() => {});
     let domains = none.found;
     let seek = blank().filter(lively);
@@ -689,6 +696,8 @@ export class Searches {
       get: (key, life) => JSON.parse(known.get(key, Date.now() - life)?.data ?? 'null'),
       put: (key, value) => keep.run(key, Date.now(), JSON.stringify(value)),
     };
+    const labels = this.tourism && use.annuaires && france ? calm(this.tourism.contacts({ postcodes, signal }), 'Labels du tourisme', []) : Promise.resolve([]);
+    labels.catch(() => {});
     const official = this.directories && use.annuaires && france
       ? this.directories.contacts({ postcodes: new Set(list.filter(lacking).map((c) => c.postcode)), sections, signal }).catch((e) => {
         signal.throwIfAborted();
@@ -701,7 +710,7 @@ export class Searches {
     civil.catch(() => {});
     await Promise.all(Array.from({ length: VISITS }, () => read(todo)));
     const { rows, late } = await official;
-    rows.push(...(await civil));
+    rows.push(...(await civil), ...(await labels));
     const match = matcher(rows);
     for (const c of rows.length ? list.filter(lacking) : []) if (add(c, { emails: match(c) }, country)) write(c);
     const { found, late: loading } = await matching;
@@ -727,6 +736,11 @@ export class Searches {
     };
     await Promise.all([local().then(step), ...Array.from({ length: GUESSES }, find)]);
     await Promise.all(Array.from({ length: VISITS }, () => read(again, true)));
+    const rest = list.filter(mute).slice(0, MAX_GUESS);
+    total += rest.length;
+    await Promise.all(Array.from({ length: GUESSES }, async () => {
+      for (let c; (c = rest.shift()); step()) if (await this.#beyond(c, country, signal, { hosts: domains.get(c) ?? [], placed, late: loading })) write(c);
+    }));
     // Toujours pas d'adresse, ou un site disparu : celle qu'il montrait les années passées.
     const old = this.archive && use.archives ? list.filter((c) => lacking(c) && !c.optout && (c.website || c.oldSite)) : [];
     const surt = (c) => new URL(c.website || c.oldSite).hostname.split('.').reverse().join('.');
@@ -766,6 +780,35 @@ export class Searches {
       write(c);
     }
     return { missed, unsought, late: late || loading };
+  }
+
+  /** Son site ne donne aucun e-mail : cherche parmi les sites qu'il cite, puis à son nom, celui qui montre son téléphone, son SIREN ou son adresse complète. */
+  async #beyond(c, country, signal, { hosts = [], placed = [], late = false } = {}) {
+    const old = this.db.prepare('SELECT data FROM sites WHERE host=? AND at>?');
+    const read = (key) => JSON.parse(old.get(key, Date.now() - SITE_LIFE)?.data ?? 'null');
+    const site = read(pageOf(c.website));
+    if (!site || site.closed || site.emails?.length) return false;
+    const key = `>${DEEP}|${[pageOf(c.website), c.siret || c.key, c.name, c.postcode, c.city, c.address, c.phones, hosts, site.away ?? [], c.links.map((l) => l.url)].join('|')}`;
+    let past = read(key);
+    if (!past) {
+      const found = await this.web.discover(c.postcode && c.city ? c : { ...c, ...around(c, placed) }, { agent: this.agent, signal, country, hosts, pages: site.away ?? [], except: hostOf(c.website) });
+      signal.throwIfAborted();
+      if (found === undefined) return false;
+      past = { found };
+      // Lecture incomplète, ou liste des noms encore en téléchargement : à refaire une autre fois.
+      if (found || (site.deep !== 0 && !late)) this.db.prepare('INSERT OR REPLACE INTO sites VALUES(?,?,?)').run(key, Date.now(), JSON.stringify(past));
+    }
+    if (!past.found) return false;
+    const names = [c.name, c.aka].filter(Boolean);
+    const town = townOf(c).replace(/ /g, '');
+    const host = hostOf(past.found.site);
+    // Page d'un portail qui parle de l'entreprise : seulement une adresse à son nom. Les autres sont celles du portail ou de voisins.
+    const portal = past.found.from && new URL(past.found.from).pathname.length > 1 && !kin(names, `x@${host}`, town);
+    const emails = own({ ...c, website: past.found.site }, past.found).emails.filter((e) => kin(names, e, town) || (!portal && (FREE.test(e) || host.endsWith(e.split('@')[1]) || kin([host.replace(/\.[a-z]+$/, '')], e, town))));
+    if (!add(c, { emails }, country)) return false;
+    // Le vrai site remplace celui d'une marque.
+    if (!c.mine?.includes(c.website) && kin(names, `x@${host}`, town) && !kin(names, `x@${hostOf(c.website)}`, town)) c.website = past.found.site;
+    return true;
   }
 
   /** null : site injoignable pour l'instant, à retenter une autre fois. */

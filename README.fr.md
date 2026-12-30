@@ -58,7 +58,8 @@ relire les sites et de changer le mot de passe. Tout est activé au départ : il
 3. Les sites des entreprises : Knockador lit l'accueil, la page de contact, les mentions légales, puis d'autres pages
    probables quand il manque un téléphone ou un e-mail. Il comprend WordPress, Shopify, PrestaShop, Wix, Joomla, TYPO3, les
    sites en JavaScript et les façons courantes d'écrire une adresse dans le code. Si aucun site n'est connu, il en cherche un
-   et ne le garde que si le téléphone, le SIREN ou l'adresse correspond. La liste est utilisable pendant ce temps.
+   et ne le garde que si le téléphone, le SIREN ou l'adresse correspond. Il essaie aussi ses autres noms, comme celui du
+   lien de sa page Facebook. Si le site connu ne montre aucun e-mail, il regarde ceux qu'il cite et en cherche un meilleur. La liste est utilisable pendant ce temps.
 4. En France, les sites des mairies et des offices de tourisme voisins, qui ont souvent une page par commerce, et les données
    touristiques publiées par les Pays de la Loire, le Pas-de-Calais, l'Île-de-France, le Centre-Val de Loire et Issy-les-Moulineaux.
    La Base nationale des commerces ouverte, interrogée par SIREN et par téléphone, complète aussi les sites et les e-mails,
@@ -159,6 +160,9 @@ npm start
 [annuaire de l'éducation](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) (Licence Ouverte),
 [annuaire de l'administration](https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales/),
 [hébergements classés](https://www.data.gouv.fr/datasets/hebergements-touristiques-classes-en-france/),
+labels [Tourisme et Handicap](https://www.data.gouv.fr/datasets/etablissements-labellises-tourisme-et-handicap) et
+[Destination d'excellence](https://www.data.gouv.fr/datasets/label-destination-dexcellence),
+[commerces de Cap Atlantique](https://www.data.gouv.fr/datasets/liste-des-commerces-presents-sur-le-territoire-de-cap-atlantique-non-exhaustif),
 [Acceslibre](https://www.data.gouv.fr/datasets/acceslibre/) et
 [noms de domaine en .fr](https://www.afnic.fr/produits-services/services-associes/donnees-partagees/) (Licence Ouverte),
 [Base nationale des commerces ouverte](https://opendata.koumoul.com/datasets/skhn9yvc0np-8k7n3u9jdng8), Koumoul, d'après
